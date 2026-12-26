@@ -4,11 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#080d18">
+
   <title>NEBULA X — Owner Portal</title>
+
+  <meta name="description"
+    content="NEBULA X secure owner management portal">
+
   <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
+
 <body>
-  <main class="app">
+  <div class="app">
+    <!-- HEADER -->
     <header class="topbar">
       <div class="brand">
         <div class="logo">N</div>
@@ -17,95 +25,193 @@
           <p>OWNER CONTROL CENTER</p>
         </div>
       </div>
-      <span class="secure">SECURE PORTAL</span>
+
+      <div class="secure">
+        <span class="secure-dot"></span>
+        SECURE PORTAL
+      </div>
     </header>
 
-    <section id="loginScreen" class="login-section">
+    <!-- LOGIN SCREEN -->
+    <main id="loginScreen" class="login-section">
       <div class="login-card">
         <div class="login-icon">✦</div>
-        <p class="eyebrow">OWNER ACCESS</p>
-        <h2>Welcome Back</h2>
-        <p class="muted">Sign in to manage your NEBULA X application.</p>
+        <p class="eyebrow">ADMINISTRATION</p>
+        <h2 class="welcome">Welcome Back</h2>
+        <p class="muted">
+          Sign in to manage your NEBULA X platform.
+        </p>
 
         <form id="loginForm">
           <label for="email">Owner Email</label>
-          <input id="email" type="email" placeholder="Enter your email" required>
+          <input
+            type="email"
+            id="email"
+            placeholder="Enter owner email"
+            autocomplete="username"
+            required
+          >
 
           <label for="password">Password</label>
-          <input id="password" type="password" placeholder="Enter your password" required>
+          <input
+            type="password"
+            id="password"
+            placeholder="Enter password"
+            autocomplete="current-password"
+            required
+          >
 
-          <button type="submit" id="loginButton">Secure Login</button>
-          <p id="loginMessage" class="message"></p>
+          <button type="submit" id="loginButton">
+            Secure Login →
+          </button>
         </form>
-      </div>
-    </section>
 
-    <section id="dashboard" hidden>
-      <div class="welcome">
-        <div>
-          <p class="eyebrow">OWNER DASHBOARD</p>
-          <h2>Control Center</h2>
-          <p class="muted">Manage your application from one place.</p>
-        </div>
-        <button id="logoutButton" class="logout">Logout</button>
-      </div>
-
-      <div class="status-card">
-        <span class="status-dot"></span>
-        <div>
-          <strong>Owner Session Active</strong>
-          <p id="ownerEmail">Verified owner</p>
+        <p id="loginMessage" class="notice" role="status"></p>
+        <div class="login-footer">
+          Protected by NEBULA X Security
         </div>
       </div>
+    </main>
 
-      <div class="section-heading">
-        <h3>Application Management</h3>
-        <p>Choose a section to manage.</p>
-      </div>
+    <!-- OWNER DASHBOARD -->
+    <main id="dashboard" class="dashboard hidden">
+      <section class="dashboard-heading">
+        <div>
+          <p class="eyebrow">CONTROL CENTER</p>
+          <h2>Owner Dashboard</h2>
+          <p class="muted">
+            Manage your complete education platform.
+          </p>
+        </div>
 
-      <div class="management-grid">
-        <button class="management-card" data-section="branding">
-          <span>🎨</span>
-          <strong>App Design</strong>
-          <small>Name, logo and theme</small>
+        <button id="logoutButton" class="logout-button" type="button">
+          Logout
         </button>
+      </section>
 
-        <button class="management-card" data-section="content">
+      <!-- ACCOUNT STATUS -->
+      <section class="status-card">
+        <div>
+          <p class="muted">Logged in as</p>
+          <h3 id="ownerEmail">Owner</h3>
+        </div>
+
+        <span class="status-badge">AUTHORIZED</span>
+      </section>
+
+      <!-- OVERVIEW -->
+      <section class="overview-grid">
+        <article class="overview-card">
           <span>📚</span>
-          <strong>Study Content</strong>
-          <small>Classes, subjects and notes</small>
-        </button>
+          <h3>Study Content</h3>
+          <p>Manage learning materials</p>
+        </article>
 
-        <button class="management-card" data-section="features">
-          <span>⚙️</span>
-          <strong>Features</strong>
-          <small>Manage app features</small>
-        </button>
-
-        <button class="management-card" data-section="users">
+        <article class="overview-card">
           <span>👥</span>
-          <strong>Users</strong>
-          <small>Accounts and access</small>
-        </button>
+          <h3>Students</h3>
+          <p>Manage student access</p>
+        </article>
 
-        <button class="management-card" data-section="plans">
-          <span>⭐</span>
-          <strong>Subscriptions</strong>
-          <small>Plans and pricing</small>
-        </button>
-      </div>
+        <article class="overview-card">
+          <span>📝</span>
+          <h3>Tests &amp; Questions</h3>
+          <p>Manage assessments</p>
+        </article>
+      </section>
 
-      <div id="managementMessage" class="notice">
-        Select a management section to continue.
-      </div>
-    </section>
+      <!-- MANAGEMENT -->
+      <section class="management-section">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">PLATFORM MANAGEMENT</p>
+            <h2>Manage NEBULA X</h2>
+          </div>
+        </div>
 
-    <footer>
-      NEBULA X © 2026 · Owner Portal
-    </footer>
-  </main>
+        <div class="management-grid">
+          <article class="management-card" data-module="branding">
+            <div class="management-icon">🎨</div>
+            <h3>Branding &amp; Settings</h3>
+            <p>Platform name, logo and general settings.</p>
+            <button type="button" class="module-button">
+              Manage →
+            </button>
+          </article>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+          <article class="management-card" data-module="content">
+            <div class="management-icon">📚</div>
+            <h3>Study Content</h3>
+            <p>Classes, subjects, chapters and notes.</p>
+            <button type="button" class="module-button">
+              Manage →
+            </button>
+          </article>
+
+          <article class="management-card" data-module="questions">
+            <div class="management-icon">❓</div>
+            <h3>Questions &amp; Tests</h3>
+            <p>Create questions, quizzes and tests.</p>
+            <button type="button" class="module-button">
+              Manage →
+            </button>
+          </article>
+
+          <article class="management-card" data-module="features">
+            <div class="management-icon">⚙️</div>
+            <h3>App Features</h3>
+            <p>Manage available student features.</p>
+            <button type="button" class="module-button">
+              Manage →
+            </button>
+          </article>
+
+          <article class="management-card" data-module="users">
+            <div class="management-icon">👥</div>
+            <h3>User Management</h3>
+            <p>View and manage registered users.</p>
+            <button type="button" class="module-button">
+              Manage →
+            </button>
+          </article>
+
+          <article class="management-card" data-module="plans">
+            <div class="management-icon">💎</div>
+            <h3>Plans &amp; Access</h3>
+            <p>Manage subscription and access settings.</p>
+            <button type="button" class="module-button">
+              Manage →
+            </button>
+          </article>
+        </div>
+      </section>
+
+      <!-- MANAGEMENT WORKSPACE -->
+      <section id="managementWorkspace" class="workspace hidden">
+        <div class="workspace-header">
+          <div>
+            <p class="eyebrow">WORKSPACE</p>
+            <h2 id="workspaceTitle">Management</h2>
+          </div>
+
+          <button id="closeWorkspace" type="button">
+            Close ✕
+          </button>
+        </div>
+
+        <div id="workspaceContent"></div>
+      </section>
+
+      <!-- SYSTEM MESSAGE -->
+      <p id="managementMessage" class="notice" role="status"></p>
+
+      <footer>
+        <p>NEBULA X © 2026</p>
+        <p>Owner Control Center · Secure Administration</p>
+      </footer>
+    </main>
+  </div>
+
   <script src="script.js"></script>
 </body>
 </html>
