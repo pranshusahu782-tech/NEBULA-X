@@ -110,7 +110,7 @@ async function verifyOwner(user) {
 /* ---------- LOGIN ---------- */
 
 loginForm.addEventListener("submit", async (event) => {
-  event.preventEvent();
+  event.preventDefault();
 
   const email = $("email").value.trim();
   const password = $("password").value;
