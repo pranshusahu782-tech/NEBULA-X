@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NEBULA X</string>
+    <string name="title_activity_main">NEBULA X</string>
+    <string name="package_name">com.nebulax.student</string>
+    <string name="custom_url_scheme">com.nebulax.student</string>
+</resources>
