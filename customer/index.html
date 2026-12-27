@@ -8,330 +8,495 @@
   <title>NEBULA X | Student Portal</title>
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    [hidden] { display: none !important; }
+
+    .auth-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      background: #080d18;
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 420px;
+      padding: 28px 22px;
+      border: 1px solid #263b55;
+      border-radius: 20px;
+      background: #111b2d;
+      color: #f2f6ff;
+      box-sizing: border-box;
+    }
+
+    .auth-card .brand-mark {
+      margin: 0 auto 14px;
+      display: grid;
+      place-items: center;
+      width: 58px;
+      height: 58px;
+      border-radius: 16px;
+      background: #18263c;
+      color: #39d9ff;
+      font-weight: 800;
+      font-size: 22px;
+    }
+
+    .auth-card h1,
+    .auth-card .auth-subtitle {
+      text-align: center;
+    }
+
+    .auth-subtitle {
+      color: #aab8cc;
+      margin-bottom: 24px;
+    }
+
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .auth-tabs button {
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #30445e;
+      background: #18263c;
+      color: #dce8f8;
+    }
+
+    .auth-tabs button.active {
+      background: #17384b;
+      border-color: #39d9ff;
+      color: #39d9ff;
+    }
+
+    .auth-card label {
+      display: block;
+      margin: 13px 0 7px;
+      color: #dce8f8;
+    }
+
+    .auth-card input,
+    .auth-card select {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      box-sizing: border-box;
+      border: 1px solid #30445e;
+      border-radius: 9px;
+      background: #080d18;
+      color: #f2f6ff;
+    }
+
+    .auth-card button[type="submit"] {
+      width: 100%;
+      margin-top: 20px;
+      min-height: 46px;
+      border: 0;
+      border-radius: 10px;
+      background: #39d9ff;
+      color: #08111d;
+      font-weight: 700;
+    }
+
+    #authMessage {
+      margin-top: 14px;
+      color: #39d9ff;
+      text-align: center;
+      font-size: 14px;
+    }
+
+    .settings-card {
+      margin: 14px 0;
+      padding: 16px;
+      border: 1px solid #263b55;
+      border-radius: 14px;
+    }
+  </style>
 </head>
 
 <body>
-  <div id="app">
+<div id="app">
 
-    <!-- FIRST TIME SETUP -->
-    <section id="setupScreen" class="setup-screen">
-      <div class="setup-card">
-        <div class="brand-mark">NX</div>
-        <h1>NEBULA X</h1>
-        <p>Your Learning Universe</p>
+  <!-- LOGIN AND SIGNUP -->
+  <section id="authScreen" class="auth-screen">
+    <div class="auth-card">
+      <div class="brand-mark">NX</div>
+      <h1>NEBULA X</h1>
+      <p class="auth-subtitle">Your Learning Universe</p>
 
-        <h2>Welcome to NEBULA X</h2>
-        <label for="setupName">Your name</label>
-        <input id="setupName" type="text" placeholder="Enter your name">
+      <div class="auth-tabs">
+        <button id="loginTab" class="active" type="button">Login</button>
+        <button id="signupTab" type="button">Sign Up</button>
+      </div>
 
-        <label for="setupLanguage">Choose language</label>
-        <select id="setupLanguage">
-          <option value="hi">हिन्दी</option>
-          <option value="en">English</option>
+      <form id="authForm">
+        <div id="signupNameGroup" hidden>
+          <label for="signupName">Your Name</label>
+          <input id="signupName" type="text"
+            placeholder="Enter your name" autocomplete="name">
+        </div>
+
+        <label for="authEmail">Email Address</label>
+        <input id="authEmail" type="email"
+          placeholder="Enter your email"
+          autocomplete="email" required>
+
+        <label for="authPassword">Password</label>
+        <input id="authPassword" type="password"
+          placeholder="Enter your password"
+          autocomplete="current-password" required minlength="6">
+
+        <div id="signupPreferences" hidden>
+          <label for="authBoard">Choose Board</label>
+          <select id="authBoard">
+            <option value="MP Board">MP Board</option>
+            <option value="CBSE">CBSE</option>
+          </select>
+
+          <label for="authLanguage">Choose Language</label>
+          <select id="authLanguage">
+            <option value="hi">हिन्दी</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+
+        <button id="authSubmit" type="submit">Login</button>
+        <div id="authMessage" role="status" aria-live="polite"></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- MAIN APPLICATION -->
+  <section id="appShell" class="main-app" hidden>
+
+    <header class="app-header">
+      <div class="brand-area">
+        <div class="brand-mark small">NX</div>
+        <div>
+          <h1>NEBULA X</h1>
+          <p id="welcomeText">Welcome, Student</p>
+          <small id="studentBoard"></small>
+          <small id="studentPlan"></small>
+        </div>
+      </div>
+      <button id="profileButton" class="icon-button"
+        type="button" aria-label="Profile">👤</button>
+    </header>
+
+    <main class="app-content">
+
+      <!-- HOME -->
+      <section id="homePage" class="app-page active">
+        <div class="hero-card">
+          <span class="eyebrow">YOUR LEARNING SPACE</span>
+          <h2>Learn. Practice. Grow.</h2>
+          <p>आपकी पढ़ाई का पूरा संसार, एक ही जगह।</p>
+          <button type="button" data-page="studyPage">
+            Explore Study Material
+          </button>
+        </div>
+
+        <div class="section-heading">
+          <h2>Learning Dashboard</h2>
+          <span>NEBULA X</span>
+        </div>
+
+        <div class="dashboard-grid">
+          <button class="feature-card" type="button"
+            data-page="studyPage">
+            <span class="feature-icon">📚</span>
+            <strong>Study Library</strong>
+            <small>Classes 1–12</small>
+          </button>
+
+          <button class="feature-card" type="button"
+            data-page="practicePage">
+            <span class="feature-icon">✍️</span>
+            <strong>Practice Zone</strong>
+            <small>Questions &amp; tests</small>
+          </button>
+
+          <button class="feature-card" type="button"
+            data-page="formulaPage">
+            <span class="feature-icon">📐</span>
+            <strong>Formula Library</strong>
+            <small>Important formulas</small>
+          </button>
+
+          <button class="feature-card" type="button"
+            data-page="calculatorPage">
+            <span class="feature-icon">🧮</span>
+            <strong>Calculator</strong>
+            <small>Normal &amp; scientific</small>
+          </button>
+        </div>
+
+        <div class="section-heading">
+          <h2>Continue Learning</h2>
+        </div>
+
+        <div id="recentActivity" class="content-list">
+          <p class="empty-message">
+            अभी कोई हाल की सामग्री उपलब्ध नहीं है।
+          </p>
+        </div>
+      </section>
+
+      <!-- STUDY LIBRARY -->
+      <section id="studyPage" class="app-page">
+        <div class="page-heading">
+          <h2>Study Library</h2>
+          <p>अपनी कक्षा और विषय चुनें।</p>
+        </div>
+
+        <label for="studyClass">Select Class</label>
+        <select id="studyClass">
+          <option value="">Choose Class</option>
+          <option value="1">Class 1</option>
+          <option value="2">Class 2</option>
+          <option value="3">Class 3</option>
+          <option value="4">Class 4</option>
+          <option value="5">Class 5</option>
+          <option value="6">Class 6</option>
+          <option value="7">Class 7</option>
+          <option value="8">Class 8</option>
+          <option value="9">Class 9</option>
+          <option value="10">Class 10</option>
+          <option value="11">Class 11</option>
+          <option value="12">Class 12</option>
         </select>
 
-        <button id="completeSetup" type="button">Get Started</button>
-      </div>
-    </section>
+        <label for="studySubject">Select Subject</label>
+        <select id="studySubject">
+          <option value="">Choose Subject</option>
+          <option value="Mathematics">Mathematics</option>
+          <option value="Physics">Physics</option>
+          <option value="Chemistry">Chemistry</option>
+          <option value="Biology">Biology</option>
+          <option value="English">English</option>
+          <option value="Hindi">Hindi</option>
+          <option value="Science">Science</option>
+          <option value="Social Science">Social Science</option>
+          <option value="Other">Other</option>
+        </select>
 
-    <!-- MAIN APP -->
-    <section id="mainApp" class="main-app" hidden>
+        <button id="loadStudyButton" data-page="studyPage" type="button">
+          Find Study Material
+        </button>
 
-      <header class="app-header">
-        <div class="brand-area">
-          <div class="brand-mark small">NX</div>
-          <div>
-            <h1>NEBULA X</h1>
-            <p id="welcomeText">Welcome, Student</p>
+        <div id="studyResults" class="content-list">
+          <p class="empty-message">
+            कक्षा और विषय चुनकर सामग्री देखें।
+          </p>
+        </div>
+
+        <div id="studyViewer" class="study-viewer" hidden>
+          <button id="closeStudyViewer" type="button">← Back</button>
+          <h3 id="studyViewerTitle"></h3>
+          <div id="studyViewerContent"></div>
+        </div>
+      </section>
+
+      <!-- PRACTICE ZONE -->
+      <section id="practicePage" class="app-page">
+        <div class="page-heading">
+          <h2>Practice Zone</h2>
+          <p>अभ्यास करें और अपनी तैयारी मजबूत करें।</p>
+        </div>
+
+        <div class="dashboard-grid">
+          <button class="feature-card" type="button"
+            data-practice-type="questions">
+            <span class="feature-icon">❓</span>
+            <strong>Question Practice</strong>
+            <small>Practice questions</small>
+          </button>
+
+          <button class="feature-card" type="button"
+            data-practice-type="tests">
+            <span class="feature-icon">📝</span>
+            <strong>Mock Tests</strong>
+            <small>Test your knowledge</small>
+          </button>
+        </div>
+
+        <div id="practiceResults" class="content-list">
+          <p class="empty-message">
+            अभ्यास शुरू करने के लिए कोई विकल्प चुनें।
+          </p>
+        </div>
+      </section>
+
+      <!-- CALCULATOR -->
+      <section id="calculatorPage" class="app-page">
+        <div class="page-heading">
+          <h2>Calculator</h2>
+          <p>अपनी गणना आसानी से करें।</p>
+        </div>
+
+        <div class="calculator">
+          <div class="calculator-tabs">
+            <button id="normalCalcTab" class="active" type="button">
+              Normal
+            </button>
+            <button id="scientificCalcTab" type="button">
+              Scientific
+            </button>
+          </div>
+
+          <input id="calculatorDisplay" type="text"
+            placeholder="0" readonly aria-label="Calculator display">
+
+          <div id="scientificKeys" class="calculator-grid" hidden>
+            <button type="button" data-calc="sin(">sin</button>
+            <button type="button" data-calc="cos(">cos</button>
+            <button type="button" data-calc="tan(">tan</button>
+            <button type="button" data-calc="sqrt(">√</button>
+            <button type="button" data-calc="log(">log</button>
+            <button type="button" data-calc="ln(">ln</button>
+            <button type="button" data-calc="(">(</button>
+            <button type="button" data-calc=")">)</button>
+            <button type="button" data-calc="^">xʸ</button>
+            <button type="button" data-calc="pi">π</button>
+          </div>
+
+          <div class="calculator-grid">
+            <button type="button" data-calc="clear">AC</button>
+            <button type="button" data-calc="backspace">⌫</button>
+            <button type="button" data-calc="%">%</button>
+            <button type="button" data-calc="/">÷</button>
+
+            <button type="button" data-calc="7">7</button>
+            <button type="button" data-calc="8">8</button>
+            <button type="button" data-calc="9">9</button>
+            <button type="button" data-calc="*">×</button>
+
+            <button type="button" data-calc="4">4</button>
+            <button type="button" data-calc="5">5</button>
+            <button type="button" data-calc="6">6</button>
+            <button type="button" data-calc="-">−</button>
+
+            <button type="button" data-calc="1">1</button>
+            <button type="button" data-calc="2">2</button>
+            <button type="button" data-calc="3">3</button>
+            <button type="button" data-calc="+">+</button>
+
+            <button type="button" data-calc="0">0</button>
+            <button type="button" data-calc="00">00</button>
+            <button type="button" data-calc=".">.</button>
+            <button type="button" data-calc="equals">=</button>
           </div>
         </div>
-        <button id="profileButton" class="icon-button" type="button"
-          aria-label="Profile">👤</button>
-      </header>
+      </section>
 
-      <main class="app-content">
+      <!-- FORMULA LIBRARY -->
+      <section id="formulaPage" class="app-page">
+        <div class="page-heading">
+          <h2>Formula Library</h2>
+          <p>महत्वपूर्ण सूत्र एक ही जगह।</p>
+        </div>
 
-        <!-- HOME -->
-        <section id="homePage" class="app-page active">
-          <div class="hero-card">
-            <span class="eyebrow">YOUR LEARNING SPACE</span>
-            <h2>Learn. Practice. Grow.</h2>
-            <p>आपकी पढ़ाई का पूरा संसार, एक ही जगह।</p>
-            <button type="button" data-open-page="libraryPage">
-              Explore Study Material
-            </button>
-          </div>
+        <label for="formulaSubject">Select Subject</label>
+        <select id="formulaSubject">
+          <option value="Mathematics">Mathematics</option>
+          <option value="Physics">Physics</option>
+          <option value="Chemistry">Chemistry</option>
+        </select>
 
-          <div class="section-heading">
-            <h2>Learning Dashboard</h2>
-            <span>NEBULA X</span>
-          </div>
+        <div id="formulaResults" class="content-list">
+          <p class="empty-message">
+            सूत्र उपलब्ध होने पर यहाँ दिखाई देंगे।
+          </p>
+        </div>
+      </section>
 
-          <div class="dashboard-grid">
-            <button class="feature-card" type="button"
-              data-open-page="libraryPage">
-              <span class="feature-icon">📚</span>
-              <strong>Study Library</strong>
-              <small>Classes 1–12</small>
-            </button>
+      <!-- PROFILE AND SETTINGS -->
+      <section id="settingsPage" class="app-page">
+        <div class="page-heading">
+          <h2>My Profile</h2>
+          <p>अपनी जानकारी देखें और अपडेट करें।</p>
+        </div>
 
-            <button class="feature-card" type="button"
-              data-open-page="practicePage">
-              <span class="feature-icon">✍️</span>
-              <strong>Practice Zone</strong>
-              <small>Questions &amp; tests</small>
-            </button>
+        <div class="settings-card">
+          <label for="profileName">Your Name</label>
+          <input id="profileName" type="text" placeholder="Your name">
 
-            <button class="feature-card" type="button"
-              data-open-page="formulaPage">
-              <span class="feature-icon">📐</span>
-              <strong>Formula Library</strong>
-              <small>Important formulas</small>
-            </button>
+          <p>Email: <span id="profileEmail"></span></p>
+          <p>Board: <span id="profileBoard"></span></p>
+          <p>Plan: <span id="profilePlan">Free Plan</span></p>
 
-            <button class="feature-card" type="button"
-              data-open-page="calculatorPage">
-              <span class="feature-icon">🧮</span>
-              <strong>Calculator</strong>
-              <small>Normal &amp; scientific</small>
-            </button>
-          </div>
-
-          <div class="section-heading">
-            <h2>Continue Learning</h2>
-          </div>
-          <div id="recentContent" class="content-list">
-            <p class="empty-message">अभी कोई हाल की सामग्री उपलब्ध नहीं है।</p>
-          </div>
-        </section>
-
-        <!-- STUDY LIBRARY -->
-        <section id="libraryPage" class="app-page">
-          <div class="page-heading">
-            <h2>Study Library</h2>
-            <p>अपनी कक्षा और विषय चुनें।</p>
-          </div>
-
-          <label for="classSelect">Select Class</label>
-          <select id="classSelect">
-            <option value="">Choose Class</option>
-            <option value="1">Class 1</option>
-            <option value="2">Class 2</option>
-            <option value="3">Class 3</option>
-            <option value="4">Class 4</option>
-            <option value="5">Class 5</option>
-            <option value="6">Class 6</option>
-            <option value="7">Class 7</option>
-            <option value="8">Class 8</option>
-            <option value="9">Class 9</option>
-            <option value="10">Class 10</option>
-            <option value="11">Class 11</option>
-            <option value="12">Class 12</option>
+          <label for="profileLanguage">Language</label>
+          <select id="profileLanguage">
+            <option value="hi">हिन्दी</option>
+            <option value="en">English</option>
           </select>
 
-          <label for="subjectSelect">Select Subject</label>
-          <select id="subjectSelect">
-            <option value="">Choose Subject</option>
-            <option value="Mathematics">Mathematics</option>
-            <option value="Physics">Physics</option>
-            <option value="Chemistry">Chemistry</option>
-            <option value="Biology">Biology</option>
-            <option value="English">English</option>
-            <option value="Hindi">Hindi</option>
-            <option value="Science">Science</option>
-            <option value="Social Science">Social Science</option>
-            <option value="Other">Other</option>
-          </select>
-
-          <button id="loadStudyButton" type="button">Find Study Material</button>
-
-          <div id="studyResults" class="content-list">
-            <p class="empty-message">कक्षा और विषय चुनकर सामग्री देखें।</p>
-          </div>
-
-          <div id="studyViewer" class="study-viewer" hidden>
-            <button id="closeStudyViewer" type="button">← Back</button>
-            <h3 id="studyViewerTitle"></h3>
-            <div id="studyViewerContent"></div>
-          </div>
-        </section>
-
-        <!-- PRACTICE ZONE -->
-        <section id="practicePage" class="app-page">
-          <div class="page-heading">
-            <h2>Practice Zone</h2>
-            <p>अभ्यास करें और अपनी तैयारी मजबूत करें।</p>
-          </div>
-
-          <div class="dashboard-grid">
-            <button class="feature-card" type="button"
-              data-practice-type="questions">
-              <span class="feature-icon">❓</span>
-              <strong>Question Practice</strong>
-              <small>Practice questions</small>
-            </button>
-
-            <button class="feature-card" type="button"
-              data-practice-type="tests">
-              <span class="feature-icon">📝</span>
-              <strong>Mock Tests</strong>
-              <small>Test your knowledge</small>
-            </button>
-          </div>
-
-          <div id="practiceResults" class="content-list">
-            <p class="empty-message">अभ्यास शुरू करने के लिए कोई विकल्प चुनें।</p>
-          </div>
-        </section>
-
-        <!-- CALCULATOR -->
-        <section id="calculatorPage" class="app-page">
-          <div class="page-heading">
-            <h2>Calculator</h2>
-            <p>अपनी गणना आसानी से करें।</p>
-          </div>
-
-          <div class="calculator">
-            <div class="calculator-tabs">
-              <button id="normalCalcTab" class="active" type="button">
-                Normal
-              </button>
-              <button id="scientificCalcTab" type="button">
-                Scientific
-              </button>
-            </div>
-
-            <input id="calculatorDisplay" type="text"
-              placeholder="0" readonly aria-label="Calculator display">
-
-            <div id="scientificKeys" class="calculator-grid" hidden>
-              <button type="button" data-calc="sin(">sin</button>
-              <button type="button" data-calc="cos(">cos</button>
-              <button type="button" data-calc="tan(">tan</button>
-              <button type="button" data-calc="sqrt(">√</button>
-              <button type="button" data-calc="log(">log</button>
-              <button type="button" data-calc="ln(">ln</button>
-              <button type="button" data-calc="(">(</button>
-              <button type="button" data-calc=")">)</button>
-              <button type="button" data-calc="^">xʸ</button>
-              <button type="button" data-calc="pi">π</button>
-            </div>
-
-            <div class="calculator-grid">
-              <button type="button" data-calc="clear">AC</button>
-              <button type="button" data-calc="backspace">⌫</button>
-              <button type="button" data-calc="%">%</button>
-              <button type="button" data-calc="/">÷</button>
-
-              <button type="button" data-calc="7">7</button>
-              <button type="button" data-calc="8">8</button>
-              <button type="button" data-calc="9">9</button>
-              <button type="button" data-calc="*">×</button>
-
-              <button type="button" data-calc="4">4</button>
-              <button type="button" data-calc="5">5</button>
-              <button type="button" data-calc="6">6</button>
-              <button type="button" data-calc="-">−</button>
-
-              <button type="button" data-calc="1">1</button>
-              <button type="button" data-calc="2">2</button>
-              <button type="button" data-calc="3">3</button>
-              <button type="button" data-calc="+">+</button>
-
-              <button type="button" data-calc="0">0</button>
-              <button type="button" data-calc="00">00</button>
-              <button type="button" data-calc=".">.</button>
-              <button type="button" data-calc="equals">=</button>
-            </div>
-          </div>
-        </section>
-
-        <!-- FORMULA LIBRARY -->
-        <section id="formulaPage" class="app-page">
-          <div class="page-heading">
-            <h2>Formula Library</h2>
-            <p>महत्वपूर्ण सूत्र एक ही जगह।</p>
-          </div>
-
-          <label for="formulaSubject">Select Subject</label>
-          <select id="formulaSubject">
-            <option value="Mathematics">Mathematics</option>
-            <option value="Physics">Physics</option>
-            <option value="Chemistry">Chemistry</option>
-          </select>
-
-          <div id="formulaResults" class="content-list">
-            <p class="empty-message">सूत्र उपलब्ध होने पर यहाँ दिखाई देंगे।</p>
-          </div>
-        </section>
-
-        <!-- SETTINGS -->
-        <section id="settingsPage" class="app-page">
-          <div class="page-heading">
-            <h2>Settings</h2>
-            <p>अपनी ऐप सेटिंग्स प्रबंधित करें।</p>
-          </div>
-
-          <div class="settings-card">
-            <label for="profileName">Your Name</label>
-            <input id="profileName" type="text" placeholder="Your name">
-            <button id="saveProfile" type="button">Save Profile</button>
-          </div>
-
-          <div class="settings-card">
-            <h3>App Information</h3>
-            <p>NEBULA X Student Portal</p>
-            <p>Version 1.0</p>
-          </div>
-
-          <button id="resetSetup" class="secondary-button" type="button">
-            Reset App Setup
+          <button id="saveProfileButton" type="button">
+            Save Profile
           </button>
-        </section>
+        </div>
 
-      </main>
+        <div class="settings-card">
+          <h3>App Information</h3>
+          <p>NEBULA X Student Portal</p>
+          <p>Version 1.0</p>
+        </div>
 
-      <!-- BOTTOM NAVIGATION -->
-      <nav class="bottom-nav" aria-label="Main navigation">
-        <button class="nav-item active" type="button"
-          data-open-page="homePage">
-          <span>⌂</span>
-          <small>Home</small>
+        <button id="logoutButton"
+          class="secondary-button" type="button">
+          Logout
         </button>
+      </section>
 
-        <button class="nav-item" type="button"
-          data-open-page="libraryPage">
-          <span>▤</span>
-          <small>Library</small>
-        </button>
+    </main>
 
-        <button class="nav-item" type="button"
-          data-open-page="practicePage">
-          <span>✎</span>
-          <small>Practice</small>
-        </button>
+    <!-- BOTTOM NAVIGATION -->
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button class="nav-item active" type="button"
+        data-page="homePage">
+        <span>⌂</span>
+        <small>Home</small>
+      </button>
 
-        <button class="nav-item" type="button"
-          data-open-page="formulaPage">
-          <span>∑</span>
-          <small>Formulas</small>
-        </button>
+      <button class="nav-item" type="button"
+        data-page="studyPage">
+        <span>▤</span>
+        <small>Library</small>
+      </button>
 
-        <button class="nav-item" type="button"
-          data-open-page="settingsPage">
-          <span>⚙</span>
-          <small>Settings</small>
-        </button>
-      </nav>
+      <button class="nav-item" type="button"
+        data-page="practicePage">
+        <span>✎</span>
+        <small>Practice</small>
+      </button>
 
-    </section>
+      <button class="nav-item" type="button"
+        data-page="formulaPage">
+        <span>∑</span>
+        <small>Formulas</small>
+      </button>
 
-    <!-- TOAST MESSAGE -->
-    <div id="toastMessage" class="toast-message" role="status"
-      aria-live="polite"></div>
+      <button class="nav-item" type="button"
+        data-page="settingsPage">
+        <span>⚙</span>
+        <small>Profile</small>
+      </button>
+    </nav>
 
-  </div>
+  </section>
 
-  <script src="customer/script.js"></script>
+  <!-- TOAST -->
+  <div id="toast" class="toast-message"
+    role="status" aria-live="polite"></div>
+
+</div>
+
+<script src="customer/script.js"></script>
 </body>
 </html>
