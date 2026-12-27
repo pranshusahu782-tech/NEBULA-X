@@ -899,7 +899,7 @@
         continue;
       }
 
-      const numberMatch = remaining.match(/^(?:\d+\.?[^]*|[^]*)/);
+      const numberMatch = remaining.match(/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/i);
       if (numberMatch) {
         tokens.push({ type: "number", value: Number(numberMatch[0]) });
         index += numberMatch[0].length;
@@ -1225,7 +1225,7 @@
       }
 
       if (event.key === "Enter" || event.key === "=") {
-        event.preventEvent();
+        event.preventDefault();
         calculateExpression();
       }
 
