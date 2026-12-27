@@ -1,534 +1,1096 @@
-/* ==========================================
-   NEBULA X - CUSTOMER / STUDENT APPLICATION
-   ========================================== */
-
+/* NEBULA X — STUDENT PORTAL */
 (() => {
   "use strict";
 
-  // SUPABASE CONFIGURATION
   const SUPABASE_URL = "https://gefqkclgyivdgfffgqfu.supabase.co";
   const SUPABASE_KEY = "sb_publishable_AhjyiIx5jtjUdj29dc9QOQ_NK4y4Aun";
 
-  const db = window.supabase
-    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
-    : null;
+  if (!window.supabase?.createClient) {
+    alert("Supabase library load नहीं हुई।");
+    return;
+  }
 
-  const $ = (id) => document.getElementById(id);
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const $ = id => document.getElementById(id);
 
   const state = {
     profile: null,
+    settings: null,
     currentPage: "homePage",
-    calculatorMode: "normal",
-    calculatorExpression: "",
-    currentStudy: [],
-    currentQuestions: [],
-    currentTests: []
+    studyRows: [],
+    activeQuestions: [],
+    questionIndex: 0,
+    score: 0,
+    answered: false,
+    recent: [],
+    calcExpression: ""
   };
 
-  // SAFE HTML OUTPUT
-  function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, (char) => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#039;"
-    })[char]);
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;",
+    '"': "&quot;", "'": "&#39;"
+  })[char]);
+
+  function toast(message) {
+    const el = $("toastMessage");
+    if (!el) {
+      console.log(message);
+      return;
+    }
+    el.textContent = message;
+    el.classList.add("show");
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => el.classList.remove("show"), 2800);
   }
 
-  function showToast(message) {
-    const toast = $("toastMessage");
-    if (!toast) return;
-
-    toast.textContent = message;
-    toast.classList.add("show");
-
-    clearTimeout(showToast.timer);
-    showToast.timer = setTimeout(() => {
-      toast.classList.remove("show");
-    }, 2600);
-  }
-
-  function showPage(pageId) {
-    const page = $(pageId);
-    if (!page || !page.classList.contains("app-page")) return;
-
-    document.querySelectorAll(".app-page").forEach((item) => {
-      item.classList.toggle("active", item.id === pageId);
-    });
-
-    document.querySelectorAll(".nav-item").forEach((item) => {
-      item.classList.toggle(
-        "active",
-        item.dataset.openPage === pageId
-      );
-    });
-
-    state.currentPage = pageId;
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  // FIRST TIME SETUP
-  function loadProfile() {
+  function safeStorageRead(key, fallback) {
     try {
-      const saved = localStorage.getItem("nebula_student_profile");
-      return saved ? JSON.parse(saved) : null;
+      const value = localStorage.getItem(key);
+      return value ? JSON.parse(value) : fallback;
     } catch {
-      return null;
+      return fallback;
     }
   }
 
-  function saveProfileData(profile) {
+  function safeStorageWrite(key, value) {
     try {
-      localStorage.setItem(
-        "nebula_student_profile",
-        JSON.stringify(profile)
-      );
-      state.profile = profile;
+      localStorage.setItem(key, JSON.stringify(value));
       return true;
     } catch {
-      showToast("Profile save नहीं हो पाया।");
+      toast("फोन की storage में data save नहीं हो पाया।");
       return false;
+    }
+  }
+
+  function readProfile() {
+    return safeStorageRead("nebula_student_profile", null);
+  }
+
+  function saveLocalProfile(profile) {
+    if (safeStorageWrite("nebula_student_profile", profile)) {
+      state.profile = profile;
     }
   }
 
   function updateProfileUI() {
     const name = state.profile?.name || "Student";
-
-    if ($("welcomeText")) {
-      $("welcomeText").textContent = `Welcome, ${name}`;
-    }
-
-    if ($("profileName")) {
-      $("profileName").value = name;
-    }
-
-    if ($("setupName")) {
-      $("setupName").value = name;
-    }
-
-    if ($("setupLanguage")) {
-      $("setupLanguage").value = state.profile?.language || "hi";
-    }
+    if ($("welcomeText")) $("welcomeText").textContent = `Welcome, ${name}`;
+    if ($("profileName")) $("profileName").value = name;
   }
 
-  function initializeSetup() {
-    state.profile = loadProfile();
-
-    if (state.profile && state.profile.name) {
-      $("setupScreen").hidden = true;
-      $("mainApp").hidden = false;
-      updateProfileUI();
-      loadRecentContent();
-      return;
-    }
-
-    $("setupScreen").hidden = false;
-    $("mainApp").hidden = true;
+  function showSetup() {
+    if ($("setupScreen")) $("setupScreen").hidden = false;
+    if ($("mainApp")) $("mainApp").hidden = true;
   }
 
-  $("completeSetup")?.addEventListener("click", () => {
-    const name = $("setupName")?.value.trim();
-    const language = $("setupLanguage")?.value || "hi";
+  function showApp() {
+    if ($("setupScreen")) $("setupScreen").hidden = true;
+    if $("mainApp") $("mainApp").hidden = false;
+    updateProfileUI();
+  }
+
+  $("completeSetup")?.addEventListener("click", async () => {
+    const name = $("setupName")?.value?.trim();
 
     if (!name) {
-      showToast("कृपया अपना नाम लिखें।");
+      toast("अपना नाम लिखें।");
       return;
     }
 
-    if (saveProfileData({ name, language })) {
-      $("setupScreen").hidden = true;
-      $("mainApp").hidden = false;
-      updateProfileUI();
-      showToast("Welcome to NEBULA X!");
-      loadRecentContent();
-    }
+    saveLocalProfile({
+      name,
+      language: $("setupLanguage")?.value || "hi",
+      updatedAt: new Date().toISOString()
+    });
+
+    showApp();
+    await startApp();
   });
 
-  $("saveProfile")?.addEventListener("click", () => {
-    const name = $("profileName")?.value.trim();
+  $("saveProfile")?.addEventListener("click", async () => {
+    const name = $("profileName")?.value?.trim();
 
     if (!name) {
-      showToast("नाम खाली नहीं हो सकता।");
+      toast("नाम खाली नहीं हो सकता।");
       return;
     }
 
-    saveProfileData({
+    saveLocalProfile({
       ...state.profile,
-      name
+      name,
+      updatedAt: new Date().toISOString()
     });
 
     updateProfileUI();
-    showToast("Profile saved.");
+    await syncProfileIfAuthenticated();
+    toast("Profile save हो गई।");
   });
 
   $("resetSetup")?.addEventListener("click", () => {
-    const confirmed = confirm(
-      "क्या आप अपना स्थानीय ऐप सेटअप रीसेट करना चाहते हैं?"
-    );
-
-    if (!confirmed) return;
-
+    if (!confirm("इस device की local profile reset करें?")) return;
     localStorage.removeItem("nebula_student_profile");
     state.profile = null;
-    initializeSetup();
-  });
-
-  // NAVIGATION
-  document.querySelectorAll("[data-open-page]").forEach((button) => {
-    button.addEventListener("click", () => {
-      showPage(button.dataset.openPage);
-    });
+    showSetup();
   });
 
   $("profileButton")?.addEventListener("click", () => {
-    showPage("settingsPage");
+    openPage("settingsPage");
   });
 
-  // SUPABASE CONTENT
-  async function fetchStudyContent(classLevel, subject) {
-    if (!db) {
-      showToast("Database connection उपलब्ध नहीं है।");
-      return [];
+  async function syncProfileIfAuthenticated() {
+    try {
+      const { data: { user }, error: authError } = await db.auth.getUser();
+
+      if (authError || !user || !state.profile) return;
+
+      const { error } = await db.from("user_profiles").upsert({
+        user_id: user.id,
+        display_name: state.profile.name
+      }, { onConflict: "user_id" });
+
+      if (error) console.warn("Profile sync:", error.message);
+    } catch (error) {
+      console.warn("Profile sync unavailable:", error.message);
     }
-
-    const { data, error } = await db
-      .from("study_content")
-      .select("id, board, class_level, subject, chapter, title, content_type, content")
-      .eq("class_level", Number(classLevel))
-      .eq("subject", subject)
-      .order("created_at", { ascending: true });
-
-    if (error) {
-      console.error("Study content error:", error);
-      showToast("Study material लोड नहीं हो पाया।");
-      return [];
-    }
-
-    return data || [];
   }
 
-  function renderStudyResults(items) {
-    const container = $("studyResults");
-    if (!container) return;
+  function openPage(pageId) {
+    const target = $(pageId);
+    if (!target) return;
 
-    state.currentStudy = items;
+    document.querySelectorAll(".app-page").forEach(page => {
+      page.hidden = true;
+    });
 
-    if (!items.length) {
-      container.innerHTML =
-        '<p class="empty-message">इस कक्षा और विषय के लिए अभी सामग्री उपलब्ध नहीं है।</p>';
+    target.hidden = false;
+    state.currentPage = pageId;
+
+    document.querySelectorAll("[data-open-page]").forEach(button => {
+      button.classList.toggle("active", button.dataset.openPage === pageId);
+    });
+
+    if (pageId === "formulaPage") loadFormulas();
+  }
+
+  document.querySelectorAll("[data-open-page]").forEach(button => {
+    button.addEventListener("click", () => openPage(button.dataset.openPage));
+  });
+
+  async function loadSettings() {
+    const { data, error } = await db
+      .from("app_settings")
+      .select("app_name,features,theme,layout")
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      console.warn("Settings:", error.message);
       return;
     }
 
-    container.innerHTML = items.map((item, index) => `
-      <article class="content-item">
-        <h3>${escapeHTML(item.title || item.chapter || "Study Material")}</h3>
-        <p>${escapeHTML(item.chapter || item.content_type || "Study content")}</p>
+    state.settings = data || null;
+
+    if (data?.app_name) {
+      document.title = `${data.app_name} — Student`;
+    }
+
+    const features = {
+      study_library: true,
+      practice_zone: true,
+      formula_library: true,
+      calculator: true,
+      ...(data?.features || {})
+    };
+
+    const pageMap = {
+      libraryPage: "study_library",
+      practicePage: "practice_zone",
+      formulaPage: "formula_library",
+      calculatorPage: "calculator"
+    };
+
+    Object.entries(pageMap).forEach(([page, feature]) => {
+      document.querySelectorAll(`[data-open-page="${page}"]`).forEach(button => {
+        button.hidden = features[feature] === false;
+      });
+    });
+  }
+
+async function loadStudyContent() {
+    const results = $("studyResults");
+    if (!results) return;
+
+    results.innerHTML = "<p>Loading study material...</p>";
+
+    const classNumber = Number($("classSelect")?.value || 12);
+    const subject = $("subjectSelect")?.value || "";
+
+    let query = db
+      .from("study_content")
+      .select("id,board,class_number,subject,chapter,language,content,updated_at")
+      .eq("is_published", true)
+      .eq("class_number", classNumber)
+      .order("chapter", { ascending: true });
+
+    if (subject) query = query.eq("subject", subject);
+
+    const { data, error } = await query;
+
+    if (error) {
+      console.error("Study content:", error.message);
+      results.innerHTML = "<p>अभी Study Material लोड नहीं हो पाया।</p>";
+      return;
+    }
+
+    state.studyRows = data || [];
+
+    if (!state.studyRows.length) {
+      results.innerHTML = "<p>इस Class और Subject के लिए अभी सामग्री उपलब्ध नहीं है।</p>";
+      return;
+    }
+
+    results.innerHTML = state.studyRows.map((item, index) => `
+      <article class="content-card">
+        <h3>${esc(item.chapter)}</h3>
+        <p>${esc(item.subject)} · Class ${esc(item.class_number)}</p>
         <button type="button" data-study-index="${index}">
-          Open Material
+          पढ़ें
         </button>
       </article>
     `).join("");
   }
 
-  $("loadStudyButton")?.addEventListener("click", async () => {
-    const classLevel = $("classSelect")?.value;
-    const subject = $("subjectSelect")?.value;
-    const button = $("loadStudyButton");
+  function renderStudyViewer(item) {
+    const viewer = $("studyViewer");
+    const title = $("studyViewerTitle");
+    const content = $("studyViewerContent");
 
-    if (!classLevel || !subject) {
-      showToast("कक्षा और विषय दोनों चुनें।");
+    if (!viewer || !content || !title) {
+      toast("Study Viewer HTML में नहीं मिला।");
       return;
     }
 
-    button.disabled = true;
-    button.textContent = "Loading...";
+    title.textContent = item.chapter || "Study Material";
 
-    const items = await fetchStudyContent(classLevel, subject);
-    renderStudyResults(items);
+    const value = item.content;
 
-    button.disabled = false;
-    button.textContent = "Find Study Material";
-  });
+    if (typeof value === "string") {
+      content.textContent = value;
+    } else if (Array.isArray(value)) {
+      content.innerHTML = value.map(section => {
+        if (typeof section === "string") {
+          return `<p>${esc(section)}</p>`;
+        }
 
-  $("studyResults")?.addEventListener("click", (event) => {
+        return `
+          <section class="study-section">
+            ${section.heading ? `<h3>${esc(section.heading)}</h3>` : ""}
+            ${section.text ? `<p>${esc(section.text)}</p>` : ""}
+            ${section.content ? `<p>${esc(section.content)}</p>` : ""}
+          </section>
+        `;
+      }).join("");
+    } else if (value && typeof value === "object") {
+      content.innerHTML = Object.entries(value).map(([heading, text]) => `
+        <section class="study-section">
+          <h3>${esc(heading)}</h3>
+          <p>${esc(typeof text === "string" ? text : JSON.stringify(text))}</p>
+        </section>
+      `).join("");
+    } else {
+      content.textContent = "इस अध्याय की सामग्री उपलब्ध नहीं है।";
+    }
+
+    viewer.hidden = false;
+    viewer.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  $("loadStudyButton")?.addEventListener("click", loadStudyContent);
+
+  $("studyResults")?.addEventListener("click", event => {
     const button = event.target.closest("[data-study-index]");
     if (!button) return;
 
-    const item = state.currentStudy[Number(button.dataset.studyIndex)];
-    if (!item) return;
+    const index = Number(button.dataset.studyIndex);
+    const item = state.studyRows[index];
 
-    $("studyViewerTitle").textContent =
-      item.title || item.chapter || "Study Material";
-
-    $("studyViewerContent").textContent = item.content || "";
-    $("studyViewer").hidden = false;
+    if (item) {
+      saveRecentActivity(item);
+      renderRecentActivity();
+      renderStudyViewer(item);
+    }
   });
 
   $("closeStudyViewer")?.addEventListener("click", () => {
-    $("studyViewer").hidden = true;
+    if $("studyViewer") $("studyViewer").hidden = true;
   });
 
-  // RECENT CONTENT
-  async function loadRecentContent() {
-    const container = $("recentContent");
-    if (!container || !db) return;
+  async function loadPracticeQuestions() {
+    const results = $("practiceResults");
+    if (!results) return;
+
+    results.innerHTML = "<p>Questions लोड हो रहे हैं...</p>";
 
     const { data, error } = await db
-      .from("study_content")
-      .select("id, title, chapter, subject, class_level")
-      .order("created_at", { ascending: false })
-      .limit(5);
+      .from("practice_questions")
+      .select("id,class_level,subject,title,question,options,correct_answer,explanation")
+      .order("id", { ascending: true })
+      .limit(100);
 
     if (error) {
-      console.error("Recent content error:", error);
+      console.error("Practice questions:", error.message);
+      results.innerHTML = "<p>Questions लोड नहीं हो पाए।</p>";
       return;
     }
 
-    if (!data?.length) {
-      container.innerHTML =
-        '<p class="empty-message">अभी कोई सामग्री उपलब्ध नहीं है।</p>';
+    state.activeQuestions = data || [];
+    state.questionIndex = 0;
+    state.score = 0;
+    state.answered = false;
+
+    if (!state.activeQuestions.length) {
+      results.innerHTML = "<p>अभी Practice Questions उपलब्ध नहीं हैं।</p>";
       return;
     }
 
-    container.innerHTML = data.map((item) => `
-      <article class="content-item">
-        <h3>${escapeHTML(item.title || item.chapter || "Study Material")}</h3>
-        <p>Class ${escapeHTML(item.class_level)} · ${escapeHTML(item.subject)}</p>
-      </article>
-    `).join("");
+    renderQuestion();
   }
 
-  // QUESTION AND TEST MODULES
-  async function loadPractice(type) {
-    const container = $("practiceResults");
-    if (!container) return;
+  function renderQuestion() {
+    const results = $("practiceResults");
+    const question = state.activeQuestions[state.questionIndex];
 
-    if (!db) {
-      showToast("Database connection उपलब्ध नहीं है।");
+    if (!results || !question) return;
+
+    state.answered = false;
+
+    let options = question.options;
+
+    if (typeof options === "string") {
+      try {
+        options = JSON.parse(options);
+      } catch {
+        options = [];
+      }
+    }
+
+    if (!Array.isArray(options)) options = [];
+
+    results.innerHTML = `
+      <article class="question-card">
+        <p>Question ${state.questionIndex + 1} / ${state.activeQuestions.length}</p>
+        <h3>${esc(question.question)}</h3>
+
+        <div class="question-options">
+          ${options.map((option, index) => {
+            const label = typeof option === "object"
+              ? option.text ?? option.label ?? option.value ?? ""
+              : option;
+
+            return `
+              <button type="button"
+                class="option-button"
+                data-answer-index="${index}">
+                ${esc(label)}
+              </button>
+            `;
+          }).join("")}
+        </div>
+
+        <p id="answerFeedback" aria-live="polite"></p>
+
+        <button type="button" id="nextQuestionButton" hidden>
+          अगला प्रश्न
+        </button>
+      </article>
+    `;
+  }
+
+  function normalizeAnswer(value) {
+    return String(value ?? "").trim().toLowerCase();
+  }
+
+  function checkAnswer(index) {
+    if (state.answered) return;
+
+    const question = state.activeQuestions[state.questionIndex];
+    if (!question) return;
+
+    let options = question.options;
+
+    if (typeof options === "string") {
+      try {
+        options = JSON.parse(options);
+      } catch {
+        options = [];
+      }
+    }
+
+    if (!Array.isArray(options)) options = [];
+
+    const selected = options[index];
+    const selectedValue = typeof selected === "object"
+      ? selected?.text ?? selected?.label ?? selected?.value ?? ""
+      : selected;
+
+    const correct = normalizeAnswer(question.correct_answer);
+    const selectedIndex = normalizeAnswer(index);
+    const selectedText = normalizeAnswer(selectedValue);
+
+    const isCorrect =
+      correct === selectedIndex ||
+      correct === selectedText;
+
+    state.answered = true;
+
+    if (isCorrect) state.score++;
+
+    document.querySelectorAll("[data-answer-index]").forEach(button => {
+      button.disabled = true;
+    });
+
+    const feedback = $("answerFeedback");
+
+    if (feedback) {
+      feedback.textContent = isCorrect
+        ? "सही उत्तर!"
+        : `गलत उत्तर। सही उत्तर: ${question.correct_answer ?? "उपलब्ध नहीं"}`;
+
+      if (question.explanation) {
+        feedback.textContent += ` — ${question.explanation}`;
+      }
+    }
+
+    const next = $("nextQuestionButton");
+    if (next) next.hidden = false;
+  }
+
+  $("practiceResults")?.addEventListener("click", event => {
+    const answerButton = event.target.closest("[data-answer-index]");
+
+    if (answerButton) {
+      checkAnswer(Number(answerButton.dataset.answerIndex));
       return;
     }
 
-    container.innerHTML =
-      '<p class="empty-message">Loading...</p>';
+    if (event.target.closest("#nextQuestionButton")) {
+      state.questionIndex++;
 
-    const tableName = type === "questions" ? "practice_questions" : "practice_tests";
+      if (state.questionIndex >= state.activeQuestions.length) {
+        const results = $("practiceResults");
+        if (results) {
+          results.innerHTML = `
+            <article class="result-card">
+              <h2>Practice Complete</h2>
+              <p>कुल प्रश्न: ${state.activeQuestions.length}</p>
+              <p>सही उत्तर: ${state.score}</p>
+              <p>Score: ${Math.round(
+                state.score / state.activeQuestions.length * 100
+              )}%</p>
+              <button type="button" id="restartPracticeButton">
+                फिर से अभ्यास करें
+              </button>
+            </article>
+          `;
+        }
+      } else {
+        renderQuestion();
+      }
+    }
+
+    if (event.target.closest("#restartPracticeButton")) {
+      state.questionIndex = 0;
+      state.score = 0;
+      renderQuestion();
+    }
+  });
+
+async function loadPracticeTests() {
+    const results = $("practiceResults");
+    if (!results) return;
+
+    results.innerHTML = "<p>Practice Tests लोड हो रहे हैं...</p>";
 
     const { data, error } = await db
-      .from(tableName)
-      .select("*")
-      .order("created_at", { ascending: false })
+      .from("practice_tests")
+      .select("id,class_level,subject,title,description,questions")
+      .order("id", { ascending: true })
       .limit(50);
 
     if (error) {
-      console.error("Practice loading error:", error);
-      container.innerHTML =
-        '<p class="empty-message">अभ्यास सामग्री अभी उपलब्ध नहीं है। Database setup जाँचें।</p>';
+      console.error("Practice tests:", error.message);
+      results.innerHTML = "<p>Practice Tests लोड नहीं हो पाए।</p>";
       return;
     }
 
-    if (!data?.length) {
-      container.innerHTML =
-        '<p class="empty-message">अभी कोई अभ्यास सामग्री उपलब्ध नहीं है।</p>';
+    const tests = data || [];
+
+    if (!tests.length) {
+      results.innerHTML = "<p>अभी कोई Test उपलब्ध नहीं है।</p>";
       return;
     }
 
-    if (type === "questions") {
-      state.currentQuestions = data;
-      container.innerHTML = data.map((item, index) => `
-        <article class="content-item">
-          <h3>${escapeHTML(item.question || item.title || "Question")}</h3>
-          <p>${escapeHTML(item.subject || "")}</p>
-          <button type="button" data-question-index="${index}">
-            View Question
-          </button>
-        </article>
-      `).join("");
-    } else {
-      state.currentTests = data;
-      container.innerHTML = data.map((item, index) => `
-        <article class="content-item">
-          <h3>${escapeHTML(item.title || "Practice Test")}</h3>
-          <p>${escapeHTML(item.description || "Test your knowledge")}</p>
-          <button type="button" data-test-index="${index}">
-            View Test
-          </button>
-        </article>
-      `).join("");
-    }
+    results.innerHTML = tests.map((test, index) => `
+      <article class="content-card">
+        <h3>${esc(test.title)}</h3>
+        <p>${esc(test.description || "Practice Test")}</p>
+        <p>${test.class_level ? `Class ${esc(test.class_level)}` : ""}</p>
+        <button type="button" data-test-index="${index}">
+          Test शुरू करें
+        </button>
+      </article>
+    `).join("");
+
+    state.availableTests = tests;
   }
 
-  document.querySelectorAll("[data-practice-type]").forEach((button) => {
+  async function startSelectedTest(index) {
+    const test = state.availableTests?.[index];
+    if (!test) return;
+
+    let questions = test.questions;
+
+    if (typeof questions === "string") {
+      try {
+        questions = JSON.parse(questions);
+      } catch {
+        questions = [];
+      }
+    }
+
+    if (!Array.isArray(questions) || !questions.length) {
+      toast("इस Test में Questions उपलब्ध नहीं हैं।");
+      return;
+    }
+
+    state.activeQuestions = questions.map((question, questionIndex) => ({
+      id: question.id ?? questionIndex,
+      question: question.question ?? question.text ?? "",
+      options: question.options ?? [],
+      correct_answer: question.correct_answer ?? question.answer ?? "",
+      explanation: question.explanation ?? ""
+    }));
+
+    state.questionIndex = 0;
+    state.score = 0;
+    state.answered = false;
+
+    renderQuestion();
+  }
+
+  $("practiceResults")?.addEventListener("click", event => {
+    const button = event.target.closest("[data-test-index]");
+    if (!button) return;
+
+    startSelectedTest(Number(button.dataset.testIndex));
+  });
+
+  document.querySelectorAll("[data-practice-type]").forEach(button => {
     button.addEventListener("click", () => {
-      loadPractice(button.dataset.practiceType);
+      const type = button.dataset.practiceType;
+
+      if (type === "questions") {
+        loadPracticeQuestions();
+      } else if (type === "tests") {
+        loadPracticeTests();
+      }
     });
   });
 
-  $("practiceResults")?.addEventListener("click", (event) => {
-    const questionButton = event.target.closest("[data-question-index]");
-    const testButton = event.target.closest("[data-test-index]");
+  async function loadFormulas() {
+    const results = $("formulaResults");
+    if (!results) return;
 
-    if (questionButton) {
-      const item = state.currentQuestions[
-        Number(questionButton.dataset.questionIndex)
-      ];
+    results.innerHTML = "<p>Formulas लोड हो रहे हैं...</p>";
 
-      if (item) {
-        showToast(item.question || item.title || "Question selected");
-      }
-    }
+    const subject = $("formulaSubject")?.value || "";
 
-    if (testButton) {
-      const item = state.currentTests[
-        Number(testButton.dataset.testIndex)
-      ];
-
-      if (item) {
-        showToast(item.title || "Test selected");
-      }
-    }
-  });
-
-  // FORMULA LIBRARY
-  async function loadFormulas(subject) {
-    const container = $("formulaResults");
-    if (!container) return;
-
-    if (!db) {
-      showToast("Database connection उपलब्ध नहीं है।");
-      return;
-    }
-
-    const { data, error } = await db
+    let query = db
       .from("formula_library")
-      .select("*")
-      .eq("subject", subject)
-      .order("created_at", { ascending: true });
+      .select("id,class_level,subject,title,name,formula,description,content")
+      .order("id", { ascending: true })
+      .limit(200);
+
+    if (subject) query = query.eq("subject", subject);
+
+    const { data, error } = await query;
 
     if (error) {
-      console.error("Formula error:", error);
-      container.innerHTML =
-        '<p class="empty-message">Formula database अभी तैयार नहीं है।</p>';
+      console.error("Formula library:", error.message);
+      results.innerHTML = "<p>Formulas लोड नहीं हो पाए।</p>";
       return;
     }
 
     if (!data?.length) {
-      container.innerHTML =
-        '<p class="empty-message">इस विषय के सूत्र अभी उपलब्ध नहीं हैं।</p>';
+      results.innerHTML = "<p>इस Subject के लिए अभी Formula उपलब्ध नहीं हैं।</p>";
       return;
     }
 
-    container.innerHTML = data.map((item) => `
-      <article class="content-item">
-        <h3>${escapeHTML(item.title || item.name || "Formula")}</h3>
-        <p>${escapeHTML(item.formula || item.content || "")}</p>
-        <p>${escapeHTML(item.description || "")}</p>
+    results.innerHTML = data.map(item => `
+      <article class="formula-card">
+        <h3>${esc(item.title || item.name || "Formula")}</h3>
+        <p class="formula-expression">${esc(item.formula || "")}</p>
+        ${item.description
+          ? `<p>${esc(item.description)}</p>`
+          : ""}
+        ${item.content
+          ? `<p>${esc(item.content)}</p>`
+          : ""}
+        ${item.class_level
+          ? `<small>Class ${esc(item.class_level)}</small>`
+          : ""}
       </article>
     `).join("");
   }
 
-  $("formulaSubject")?.addEventListener("change", (event) => {
-    loadFormulas(event.target.value);
-  });
+  $("formulaSubject")?.addEventListener("change", loadFormulas);
 
-  // CALCULATOR
-  function updateCalculatorDisplay() {
-    if ($("calculatorDisplay")) {
-      $("calculatorDisplay").value = state.calculatorExpression;
+  function showCalculatorResult(value) {
+    const output = $("calculatorDisplay") ||
+      $("calcDisplay") ||
+      $("calculatorResult");
+
+    if (output) {
+      if ("value" in output) {
+        output.value = String(value);
+      } else {
+        output.textContent = String(value);
+      }
     }
   }
 
-  function setCalculatorMode(mode) {
-    state.calculatorMode = mode;
-
-    $("normalCalcTab")?.classList.toggle("active", mode === "normal");
-    $("scientificCalcTab")?.classList.toggle("active", mode === "scientific");
-
-    $("scientificKeys").hidden = mode !== "scientific";
-  }
-
-  $("normalCalcTab")?.addEventListener("click", () => {
-    setCalculatorMode("normal");
-  });
-
-  $("scientificCalcTab")?.addEventListener("click", () => {
-    setCalculatorMode("scientific");
-  });
-
-  function safeCalculate(expression) {
-    const allowed = /^[0-9+\-*/().%\s^a-zA-Z]*$/;
-
-    if (!expression || !allowed.test(expression)) {
-      throw new Error("Invalid expression");
-    }
-
-    let exp = expression
+  function calculateExpression(expression) {
+    const cleaned = String(expression)
+      .replace(/×/g, "*")
+      .replace(/÷/g, "/")
+      .replace(/π/g, "pi")
       .replace(/\^/g, "**")
-      .replace(/\bpi\b/gi, "Math.PI")
-      .replace(/\bsqrt\(/gi, "Math.sqrt(")
-      .replace(/\bsin\(/gi, "Math.sin(")
-      .replace(/\bcos\(/gi, "Math.cos(")
-      .replace(/\btan\(/gi, "Math.tan(")
-      .replace(/\blog\(/gi, "Math.log10(")
-      .replace(/\bln\(/gi, "Math.log(");
+      .replace(/\s+/g, "");
 
-    // Only allow the mathematical functions used above.
-    if (!/^[0-9+\-*/().%\s*MathPIlogincosqrtat]+$/.test(exp)) {
+    const allowed = /^[-+*/().0-9pi%^a-zA-Z]+$/;
+
+    if (!allowed.test(cleaned)) {
       throw new Error("Invalid expression");
     }
 
-    const result = Function('"use strict"; return (' + exp + ')')();
+    if (cleaned.toLowerCase().includes("math")) {
+      throw new Error("Invalid expression");
+    }
 
-    if (!Number.isFinite(result)) {
-      throw new Error("Math error");
+    throw new Error("Use the safe parser implementation");
+  }
+
+  function updateCalculatorDisplay() {
+    const display = $("calculatorDisplay") ||
+      $("calcDisplay") ||
+      $("calculatorResult");
+
+    if (!display) return;
+
+    if ("value" in display) {
+      display.value = state.calcExpression || "0";
+    } else {
+      display.textContent = state.calcExpression || "0";
+    }
+  }
+
+  document.querySelectorAll("[data-calc]").forEach(button => {
+    button.addEventListener("click", () => {
+      const key = button.dataset.calc;
+
+      if (key === "clear" || key === "C") {
+        state.calcExpression = "";
+        updateCalculatorDisplay();
+        return;
+      }
+
+      if (key === "delete" || key === "DEL") {
+        state.calcExpression = state.calcExpression.slice(0, -1);
+        updateCalculatorDisplay();
+        return;
+      }
+
+      if (key === "=" || key === "equals") {
+        try {
+          const result = calculateExpression(state.calcExpression);
+          state.calcExpression = String(result);
+          updateCalculatorDisplay();
+        } catch {
+          showCalculatorResult("Error");
+        }
+        return;
+      }
+
+      const allowedKeys = [
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+        "+", "-", "*", "/", "×", "÷", ".", "(", ")", "%",
+        "^", "pi", "π"
+      ];
+
+      if (allowedKeys.includes(key)) {
+        state.calcExpression += key === "pi" ? "π" : key;
+        updateCalculatorDisplay();
+      }
+    });
+  });
+
+function getSavedRecent() {
+    const recent = safeStorageRead("nebula_recent_activity", []);
+    return Array.isArray(recent) ? recent : [];
+  }
+
+  function saveRecentActivity(item) {
+    const recent = getSavedRecent();
+
+    recent.unshift({
+      title: item.chapter || "Study Material",
+      subject: item.subject || "",
+      class_number: item.class_number || "",
+      opened_at: new Date().toISOString()
+    });
+
+    safeStorageWrite(
+      "nebula_recent_activity",
+      recent.slice(0, 10)
+    );
+  }
+
+  function renderRecentActivity() {
+    const container = $("recentActivity");
+    if (!container) return;
+
+    const recent = getSavedRecent();
+
+    if (!recent.length) {
+      container.innerHTML = "<p>अभी कोई Recent Activity नहीं है।</p>";
+      return;
+    }
+
+    container.innerHTML = recent.map(item => `
+      <article class="content-card">
+        <h3>${esc(item.title)}</h3>
+        <p>${esc(item.subject)} ${
+          item.class_number
+            ? `· Class ${esc(item.class_number)}`
+            : ""
+        }</p>
+      </article>
+    `).join("");
+  }
+
+  function showPageMessage(message) {
+    const container = $(state.currentPage);
+    if (!container) return;
+
+    const notice = document.createElement("p");
+    notice.className = "app-notice";
+    notice.textContent = message;
+    container.prepend(notice);
+
+    setTimeout(() => notice.remove(), 3500);
+  }
+
+  async function checkStudentAccess() {
+    try {
+      const { data: { user }, error } = await db.auth.getUser();
+
+      if (error || !user) {
+        return {
+          authenticated: false,
+          allowed: true
+        };
+      }
+
+      const { data, error: accessError } = await db
+        .from("user_access")
+        .select("status,plan,expires_at")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (accessError) {
+        console.warn("Access check:", accessError.message);
+
+        return {
+          authenticated: true,
+          allowed: true,
+          verified: false
+        };
+      }
+
+      if (!data) {
+        return {
+          authenticated: true,
+          allowed: true,
+          verified: true
+        };
+      }
+
+      const expired = data.expires_at &&
+        new Date(data.expires_at).getTime() < Date.now();
+
+      return {
+        authenticated: true,
+        allowed: data.status === "active" && !expired,
+        plan: data.plan,
+        verified: true
+      };
+    } catch (error) {
+      console.warn("Access check unavailable:", error.message);
+
+      return {
+        authenticated: false,
+        allowed: true,
+        verified: false
+      };
+    }
+  }
+
+  function applyLanguage() {
+    const language = state.profile?.language || "hi";
+
+    document.documentElement.lang =
+      language === "en" ? "en" : "hi";
+
+    if $("setupLanguage") {
+      $("setupLanguage").value = language;
+    }
+  }
+
+  function setupNetworkStatus() {
+    function updateStatus() {
+      const online = navigator.onLine;
+
+      document.body.classList.toggle("offline-mode", !online);
+
+      const status = $("networkStatus");
+
+      if (status) {
+        status.textContent = online
+          ? "Online"
+          : "Offline — Internet connection नहीं है";
+      }
+    }
+
+    window.addEventListener("online", updateStatus);
+    window.addEventListener("offline", updateStatus);
+
+    updateStatus();
+  }
+
+  function setupBackToTop() {
+    const button = $("backToTop");
+    if (!button) return;
+
+    button.addEventListener("click", () => {
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth"
+      });
+    });
+  }
+
+  function setupPageRefresh() {
+    $("refreshApp")?.addEventListener("click", async () => {
+      toast("App data refresh हो रहा है...");
+
+      await loadSettings();
+      await loadStudyContent();
+      renderRecentActivity();
+
+      toast("Refresh पूरा हुआ।");
+    });
+  }
+
+  function setupSubjectChange() {
+    $("subjectSelect")?.addEventListener("change", () => {
+      if (state.studyRows.length) {
+        loadStudyContent();
+      }
+    });
+  }
+
+  function setupKeyboardSupport() {
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape") {
+        const viewer = $("studyViewer");
+
+        if (viewer && !viewer.hidden) {
+          viewer.hidden = true;
+        }
+      }
+    });
+  }
+
+  function setupAppEvents() {
+    setupNetworkStatus();
+    setupBackToTop();
+    setupPageRefresh();
+    setupSubjectChange();
+    setupKeyboardSupport();
+
+    $("homePage")?.addEventListener("click", event => {
+      if (event.target.closest("[data-open-page]")) {
+        renderRecentActivity();
+      }
+    });
+  }
+
+// SAFE CALCULATOR — Function/eval के बिना गणना
+  function calculateExpressionSafe(expression) {
+    const input = String(expression)
+      .replace(/×/g, "*")
+      .replace(/÷/g, "/")
+      .replace(/π/g, "pi")
+      .replace(/\s+/g, "");
+
+    const tokens = input.match(
+      /(?:\d+(?:\.\d*)?|\.\d+)|pi|[()+\-*/%^]/gi
+    );
+
+    if (!tokens || tokens.join("") !== input) {
+      throw new Error("Invalid expression");
+    }
+
+    let position = 0;
+
+    function peek() {
+      return tokens[position];
+    }
+
+    function consume() {
+      return tokens[position++];
+    }
+
+    function parsePrimary() {
+      const token = consume();
+
+      if (token === undefined) {
+        throw new Error("Incomplete expression");
+      }
+
+      if (token === "+") return parsePrimary();
+      if (token === "-") return -parsePrimary();
+
+      if (token === "(") {
+        const value = parseAddSubtract();
+
+        if (consume() !== ")") {
+          throw new Error("Missing closing bracket");
+        }
+
+        return value;
+      }
+
+      if (String(token).toLowerCase() === "pi") {
+        return Math.PI;
+      }
+
+      const number = Number(token);
+
+      if (!Number.isFinite(number)) {
+        throw new Error("Invalid number");
+      }
+
+      return number;
+    }
+
+    function parsePower() {
+      let value = parsePrimary();
+
+      if (peek() === "^") {
+        consume();
+        value = Math.pow(value, parsePower());
+      }
+
+      return value;
+    }
+
+    function parseMultiplyDivide() {
+      let value = parsePower();
+
+      while (peek() === "*" || peek() === "/" || peek() === "%") {
+        const operator = consume();
+        const next = parsePower();
+
+        if (operator === "*") value *= next;
+        if (operator === "/") value /= next;
+        if (operator === "%") value %= next;
+      }
+
+      return value;
+    }
+
+    function parseAddSubtract() {
+      let value = parseMultiplyDivide();
+
+      while (peek() === "+" || peek() === "-") {
+        const operator = consume();
+        const next = parseMultiplyDivide();
+
+        if (operator === "+") value += next;
+        if (operator === "-") value -= next;
+      }
+
+      return value;
+    }
+
+    const result = parseAddSubtract();
+
+    if (position !== tokens.length || !Number.isFinite(result)) {
+      throw new Error("Invalid calculation");
     }
 
     return Number(result.toPrecision(12));
   }
 
-  function handleCalculatorInput(value) {
-    if (value === "clear") {
-      state.calculatorExpression = "";
-    } else if (value === "backspace") {
-      state.calculatorExpression =
-        state.calculatorExpression.slice(0, -1);
-    } else if (value === "equals") {
-      try {
-        state.calculatorExpression = String(
-          safeCalculate(state.calculatorExpression)
-        );
-      } catch {
-        showToast("Invalid calculation");
-      }
-    } else {
-      if (state.calculatorExpression.length >= 100) {
-        showToast("Expression बहुत लंबा है।");
+  async function startApp() {
+    try {
+      state.profile = readProfile();
+
+      if (!state.profile) {
+        showSetup();
         return;
       }
 
-      state.calculatorExpression += value;
-    }
+      showApp();
+      applyLanguage();
 
-    updateCalculatorDisplay();
+      await loadSettings();
+      await syncProfileIfAuthenticated();
+
+      renderRecentActivity();
+
+      const access = await checkStudentAccess();
+
+      if (!access.allowed) {
+        toast("आपका access अभी सक्रिय नहीं है।");
+      }
+    } catch (error) {
+      console.error("App initialization:", error);
+      toast("App शुरू करने में समस्या आई।");
+    }
   }
 
-  document.querySelectorAll("[data-calc]").forEach((button) => {
-    button.addEventListener("click", () => {
-      handleCalculatorInput(button.dataset.calc);
-    });
-  });
+  async function initializeApp() {
+    state.profile = readProfile();
 
-  // START APP
-  function startApp() {
-    initializeSetup();
-    setCalculatorMode("normal");
-
-    if (db) {
-      console.log("NEBULA X: Supabase client initialized.");
+    if (state.profile) {
+      showApp();
+      applyLanguage();
+      await startApp();
     } else {
-      console.warn("NEBULA X: Supabase SDK unavailable.");
+      showSetup();
     }
+
+    setupAppEvents();
   }
 
-  startApp();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initializeApp, {
+      once: true
+    });
+  } else {
+    initializeApp();
+  }
 })();
