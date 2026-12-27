@@ -239,7 +239,7 @@
     const profile = state.profile || getProfile();
 
     if ($("welcomeText")) $("welcomeText").textContent = "Welcome, " + profile.name;
-    if ($("profileName")) $("profileName").textContent = profile.name;
+    if ($("profileName")) $("profileName").value = profile.name;
     if ($("profileEmail")) $("profileEmail").textContent = state.user?.email || "";
     if ($("profileBoard")) $("profileBoard").textContent = profile.board;
     if ($("studentBoard")) $("studentBoard").textContent = profile.board;
@@ -270,10 +270,16 @@
   $("saveProfileButton")?.addEventListener("click", async () => {
     if (!state.user) return;
 
+    const name = $("profileName")?.value.trim();
     const language = $("profileLanguage")?.value || "hi";
 
+    if (!name) {
+      toast("अपना नाम लिखें।");
+      return;
+    }
+
     const { data, error } = await db.auth.updateUser({
-      data: { language }
+      data: { full_name: name, language }
     });
 
     if (error) {
@@ -283,8 +289,21 @@
 
     state.user = data.user;
     state.profile = getProfile();
+
+    const { error: profileError } = await db.from("user_profiles").upsert({
+      user_id: state.user.id,
+      display_name: name
+    }, { onConflict: "user_id" });
+
+    if (profileError) {
+      console.error("Profile:", profileError);
+      updateProfileUI();
+      toast("Account update हुआ, लेकिन profile record save नहीं हुआ।");
+      return;
+    }
+
     updateProfileUI();
-    toast("Language updated");
+    toast("Profile updated");
   });
 
   // ==========================================
