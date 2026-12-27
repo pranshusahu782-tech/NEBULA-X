@@ -85,7 +85,7 @@
 
   function showApp() {
     if ($("setupScreen")) $("setupScreen").hidden = true;
-    if $("mainApp") $("mainApp").hidden = false;
+    if ($("mainApp")) $("mainApp").hidden = false;
     updateProfileUI();
   }
 
@@ -323,7 +323,7 @@ async function loadStudyContent() {
   });
 
   $("closeStudyViewer")?.addEventListener("click", () => {
-    if $("studyViewer") $("studyViewer").hidden = true;
+    if ($("studyViewer")) $("studyViewer").hidden = true;
   });
 
   async function loadPracticeQuestions() {
@@ -660,27 +660,6 @@ async function loadPracticeTests() {
     }
   }
 
-  function calculateExpression(expression) {
-    const cleaned = String(expression)
-      .replace(/×/g, "*")
-      .replace(/÷/g, "/")
-      .replace(/π/g, "pi")
-      .replace(/\^/g, "**")
-      .replace(/\s+/g, "");
-
-    const allowed = /^[-+*/().0-9pi%^a-zA-Z]+$/;
-
-    if (!allowed.test(cleaned)) {
-      throw new Error("Invalid expression");
-    }
-
-    if (cleaned.toLowerCase().includes("math")) {
-      throw new Error("Invalid expression");
-    }
-
-    throw new Error("Use the safe parser implementation");
-  }
-
   function updateCalculatorDisplay() {
     const display = $("calculatorDisplay") ||
       $("calcDisplay") ||
@@ -852,7 +831,7 @@ function getSavedRecent() {
     document.documentElement.lang =
       language === "en" ? "en" : "hi";
 
-    if $("setupLanguage") {
+    if ($("setupLanguage")) {
       $("setupLanguage").value = language;
     }
   }
@@ -937,7 +916,7 @@ function getSavedRecent() {
   }
 
 // SAFE CALCULATOR — Function/eval के बिना गणना
-  function calculateExpressionSafe(expression) {
+  function calculateExpression(expression) {
     const input = String(expression)
       .replace(/×/g, "*")
       .replace(/÷/g, "/")
