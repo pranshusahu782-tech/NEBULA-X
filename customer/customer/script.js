@@ -1,7 +1,6 @@
 /* ==========================================
    NEBULA X — STUDENT PORTAL
-   Complete Student Application
-   Parts 1/5–5/5 Combined
+   FINAL SCRIPT — PART 1/3
 ========================================== */
 
 (() => {
@@ -11,7 +10,7 @@
   const SUPABASE_KEY = "sb_publishable_AhjyiIx5jtjUdj29dc9QOQ_NK4y4Aun";
 
   if (!window.supabase?.createClient) {
-    alert("Supabase library load नहीं हुई। Internet connection जाँचें।");
+    alert("Supabase load नहीं हुआ। Internet जाँचें।");
     return;
   }
 
@@ -19,21 +18,14 @@
   const $ = id => document.getElementById(id);
 
   const state = {
+    user: null,
     profile: null,
-    settings: null,
     access: null,
+    authMode: "login",
     currentPage: "homePage",
-    studyRows: [],
-    activeQuestions: [],
-    availableTests: [],
-    questionIndex: 0,
-    score: 0,
-    answered: false,
-    practiceMode: "questions",
-    recent: [],
     calcExpression: "",
-    calcMode: "normal",
-    calculatorError: false
+    calculatorError: false,
+    calcMode: "normal"
   };
 
   function esc(value) {
@@ -47,325 +39,298 @@
   }
 
   function toast(message) {
-    const element = $("toastMessage");
-
-    if (!element) {
+    const el = $("toast");
+    if (!el) {
       console.log(message);
       return;
     }
-
-    element.textContent = message;
-    element.classList.add("show");
-    clearTimeout(toast.timer);
-
-    toast.timer = setTimeout(() => {
-      element.classList.remove("show");
-    }, 2800);
+    el.textContent = message;
+    el.classList.add("show");
+    setTimeout(() => el.classList.remove("show"), 3000);
   }
 
-  function supabaseErrorMessage(error) {
-    const message = String(error?.message || error || "अज्ञात त्रुटि");
-
-    if (/failed to fetch|fetch failed|network|offline|load failed/i.test(message)) {
-      return "Internet connection उपलब्ध नहीं है। कृपया connection जाँचकर दोबारा कोशिश करें।";
-    }
-
-    return `Database error: ${message}`;
-  }
-
-  function showLoadError(element, label, error) {
-    if (!element) return;
-    element.innerHTML = `<p>${esc(label)} ${esc(supabaseErrorMessage(error))}</p>`;
-  }
-
-  function safeStorageRead(key, fallback = null) {
-    try {
-      const value = localStorage.getItem(key);
-      return value ? JSON.parse(value) : fallback;
-    } catch (error) {
-      console.warn("Storage read:", error);
-      return fallback;
-    }
-  }
-
-  function safeStorageWrite(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-      return true;
-    } catch (error) {
-      console.warn("Storage write:", error);
-      toast("फोन की Storage में Data Save नहीं हुआ।");
-      return false;
-    }
-  }
-
-  function readProfile() {
-    return safeStorageRead("nebula_student_profile", null);
-  }
-
-  function saveLocalProfile(profile) {
-    if (safeStorageWrite("nebula_student_profile", profile)) {
-      state.profile = profile;
-      return true;
-    }
-
-    return false;
-  }
-
-  function updateProfileUI() {
-    const name = state.profile?.name || "Student";
-
-    if ($("welcomeText")) {
-      $("welcomeText").textContent = `Welcome, ${name}`;
-    }
-
-    if ($("profileName")) {
-      $("profileName").value = name;
-    }
-
-    if ($("setupName") && state.profile) {
-      $("setupName").value = name;
-    }
-  }
-
-  function showSetup() {
-    if ($("setupScreen")) $("setupScreen").hidden = false;
-    if ($("mainApp")) $("mainApp").hidden = true;
+  function showAuth() {
+    if ($("authScreen")) $("authScreen").hidden = false;
+    if ($("appShell")) $("appShell").hidden = true;
   }
 
   function showApp() {
-    if ($("setupScreen")) $("setupScreen").hidden = true;
-    if ($("mainApp")) $("mainApp").hidden = false;
-    updateProfileUI();
+    if ($("authScreen")) $("authScreen").hidden = true;
+    if ($("appShell")) $("appShell").hidden = false;
   }
 
-  $("completeSetup")?.addEventListener("click", async () => {
-    const name = $("setupName")?.value?.trim();
+  function setAuthMode(mode) {
+    state.authMode = mode;
+    const signup = mode === "signup";
 
-    if (!name) {
-      toast("अपना नाम लिखें।");
+    if ($("signupNameGroup")) $("signupNameGroup").hidden = !signup;
+    if ($("signupPreferences")) $("signupPreferences").hidden = !signup;
+
+    $("loginTab")?.classList.toggle("active", !signup);
+    $("signupTab")?.classList.toggle("active", signup);
+
+    if ($("authSubmit")) {
+      $("authSubmit").textContent = signup ? "Create Account" : "Login";
+    }
+
+    if ($("authPassword")) {
+      $("authPassword").autocomplete = signup ? "new-password" : "current-password";
+    }
+
+    if ($("authMessage")) $("authMessage").textContent = "";
+  }
+
+  $("loginTab")?.addEventListener("click", () => setAuthMode("login"));
+  $("signupTab")?.addEventListener("click", () => setAuthMode("signup"));
+
+  async function handleAuth(event) {
+    event.preventDefault();
+
+    const email = $("authEmail")?.value.trim();
+    const password = $("authPassword")?.value;
+    const signup = state.authMode === "signup";
+
+    if (!email || !password) {
+      toast("Email और Password भरें।");
       return;
     }
 
-    const profile = {
-      name,
-      language: $("setupLanguage")?.value || "hi",
-      createdAt: new Date().toISOString()
-    };
-
-    if (!saveLocalProfile(profile)) return;
-
-    showApp();
-    applyLanguage();
-    await startApp();
-  });
-
-  $("saveProfile")?.addEventListener("click", async () => {
-    const name = $("profileName")?.value?.trim();
-
-    if (!name) {
-      toast("नाम खाली नहीं हो सकता।");
+    if (signup && password.length < 6) {
+      toast("Password कम से कम 6 अक्षर का होना चाहिए।");
       return;
     }
 
-    const updatedProfile = {
-      ...state.profile,
-      name,
-      updatedAt: new Date().toISOString()
-    };
-
-    if (!saveLocalProfile(updatedProfile)) return;
-
-    updateProfileUI();
-    const syncResult = await syncProfileIfAuthenticated({ notifyOnError: true });
-    if (syncResult.synced) {
-      toast("Profile Device और Supabase दोनों में save हो गई।");
-    } else if (syncResult.localOnly) {
-      toast("Profile केवल इस Device पर save हुई; Supabase sync के लिए login जरूरी है।");
+    const submit = $("authSubmit");
+    if (submit) {
+      submit.disabled = true;
+      submit.textContent = "Please wait...";
     }
-  });
 
-  $("resetSetup")?.addEventListener("click", () => {
-    const confirmed = confirm("क्या आप इस Device की Local Profile Reset करना चाहते हैं?");
-    if (!confirmed) return;
-
-    localStorage.removeItem("nebula_student_profile");
-    state.profile = null;
-    showSetup();
-    toast("Setup Reset हो गया।");
-  });
-
-  $("profileButton")?.addEventListener("click", () => {
-    openPage("settingsPage");
-  });
-
-  async function syncProfileIfAuthenticated({ notifyOnError = false } = {}) {
     try {
-      const { data, error: authError } = await db.auth.getUser();
-      if (authError) throw authError;
+      if (signup) {
+        const name = $("signupName")?.value.trim();
+        const board = $("authBoard")?.value || "MP Board";
+        const language = $("authLanguage")?.value || "hi";
 
-      if (!data?.user || !state.profile) {
-        return { synced: false, localOnly: true };
+        if (!name) throw new Error("अपना नाम लिखें।");
+
+        const { data, error } = await db.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              full_name: name,
+              board,
+              language
+            }
+          }
+        });
+
+        if (error) throw error;
+
+        if (data.session) {
+          toast("Account बन गया!");
+          await initializeStudent(data.user);
+        } else {
+          if ($("authMessage")) {
+            $("authMessage").textContent =
+              "Account बन गया। Email Verification पूरा करके Login करें।";
+          }
+        }
+      } else {
+        const { data, error } = await db.auth.signInWithPassword({
+          email,
+          password
+        });
+
+        if (error) throw error;
+
+        await initializeStudent(data.user);
       }
+    } catch (error) {
+      console.error(error);
+      toast(error?.message || "Login में समस्या हुई।");
+    } finally {
+      if (submit) {
+        submit.disabled = false;
+        submit.textContent = signup ? "Create Account" : "Login";
+      }
+    }
+  }
 
-      const { error } = await db
-        .from("user_profiles")
-        .upsert({
-          user_id: data.user.id,
-          display_name: state.profile.name
-        }, { onConflict: "user_id" });
+  $("authForm")?.addEventListener("submit", handleAuth);
+
+  async function loadAccess() {
+    if (!state.user) return null;
+
+    const { data, error } = await db
+      .from("user_access")
+      .select("plan,status,expires_at")
+      .eq("user_id", state.user.id)
+      .maybeSingle();
+
+    if (error) throw error;
+
+    const record = data || {
+      plan: "free",
+      status: "active",
+      expires_at: null
+    };
+
+    const expiry = record.expires_at
+      ? Date.parse(record.expires_at)
+      : null;
+
+    const valid = record.status === "active" &&
+      (expiry === null || (Number.isFinite(expiry) && expiry > Date.now()));
+
+    state.access = {
+      plan: record.plan || "free",
+      status: record.status,
+      allowed: valid,
+      premium: valid && record.plan === "premium"
+    };
+
+    updatePlanUI();
+    return state.access;
+  }
+
+  function updatePlanUI() {
+    const label = state.access?.premium ? "Premium Plan" : "Free Plan";
+    if ($("studentPlan")) $("studentPlan").textContent = label;
+    if ($("profilePlan")) $("profilePlan").textContent = label;
+  }
+
+  function getProfile() {
+    const metadata = state.user?.user_metadata || {};
+
+    return {
+      name: metadata.full_name || state.user?.email?.split("@")[0] || "Student",
+      board: metadata.board || "MP Board",
+      language: metadata.language || "hi"
+    };
+  }
+
+  async function initializeStudent(user) {
+    state.user = user;
+    state.profile = getProfile();
+
+    try {
+      const { error } = await db.from("user_profiles").upsert({
+        user_id: user.id,
+        display_name: state.profile.name
+      }, { onConflict: "user_id" });
 
       if (error) throw error;
 
-      return { synced: true };
+      await loadAccess();
     } catch (error) {
-      console.warn("Profile sync unavailable:", error);
-      if (notifyOnError) {
-        toast(`Profile इस Device पर save हुई, लेकिन Supabase sync नहीं हुआ। ${supabaseErrorMessage(error)}`);
-      }
-      return { synced: false, error };
+      console.error(error);
+      toast("Account जानकारी लोड करने में समस्या: " + error.message);
     }
+
+    showApp();
+    updateProfileUI();
+    openPage("homePage");
+    toast("Welcome to NEBULA X");
   }
 
-  function applyLanguage() {
-    const language = state.profile?.language || "hi";
-    document.documentElement.lang = language === "en" ? "en" : "hi";
+  function updateProfileUI() {
+    const profile = state.profile || getProfile();
 
-    if ($("setupLanguage")) {
-      $("setupLanguage").value = language;
-    }
+    if ($("welcomeText")) $("welcomeText").textContent = "Welcome, " + profile.name;
+    if ($("profileName")) $("profileName").textContent = profile.name;
+    if ($("profileEmail")) $("profileEmail").textContent = state.user?.email || "";
+    if ($("profileBoard")) $("profileBoard").textContent = profile.board;
+    if ($("studentBoard")) $("studentBoard").textContent = profile.board;
+    if ($("profileLanguage")) $("profileLanguage").value = profile.language;
+
+    updatePlanUI();
+    document.documentElement.lang = profile.language;
   }
 
-  function openPage(pageId) {
-    const target = $(pageId);
+  $("profileButton")?.addEventListener("click", () => openPage("settingsPage"));
 
-    if (!target) {
-      console.warn("Page not found:", pageId);
+  $("logoutButton")?.addEventListener("click", async () => {
+    const { error } = await db.auth.signOut();
+
+    if (error) {
+      toast(error.message);
       return;
     }
 
-    document.querySelectorAll(".app-page").forEach(page => {
-      page.hidden = true;
-      page.classList.remove("active");
-    });
-
-    target.hidden = false;
-    target.classList.add("active");
-    state.currentPage = pageId;
-
-    document.querySelectorAll("[data-open-page]").forEach(button => {
-      button.classList.toggle("active", button.dataset.openPage === pageId);
-    });
-
-    if (pageId === "formulaPage") loadFormulas();
-    if (pageId === "homePage") renderRecentActivity();
-  }
-
-  document.querySelectorAll("[data-open-page]").forEach(button => {
-    button.addEventListener("click", () => {
-      openPage(button.dataset.openPage);
-    });
+    state.user = null;
+    state.profile = null;
+    state.access = null;
+    showAuth();
+    setAuthMode("login");
+    toast("Logged out successfully");
   });
 
-  function initializeNavigation() {
-    document.querySelectorAll(".app-page").forEach(page => {
-      page.hidden = page.id !== "homePage";
-      page.classList.toggle("active", page.id === "homePage");
+  $("saveProfileButton")?.addEventListener("click", async () => {
+    if (!state.user) return;
+
+    const language = $("profileLanguage")?.value || "hi";
+
+    const { data, error } = await db.auth.updateUser({
+      data: { language }
     });
 
-    state.currentPage = "homePage";
-  }
-
-  async function loadSettings() {
-    try {
-      const { data, error } = await db
-        .from("app_settings")
-        .select("app_name,features,theme,layout")
-        .limit(1)
-        .maybeSingle();
-
-      if (error) {
-        console.warn("Settings:", error.message);
-        return;
-      }
-
-      state.settings = data || null;
-
-      if (data?.app_name) {
-        document.title = `${data.app_name} | Student Portal`;
-      }
-
-      applyFeatureSettings();
-
-    } catch (error) {
-      console.error("Settings loading:", error);
+    if (error) {
+      toast(error.message);
+      return;
     }
-  }
 
-  function applyFeatureSettings() {
-    const features = {
-      study_library: true,
-      practice_zone: true,
-      formula_library: true,
-      calculator: true,
-      ...(state.settings?.features || {})
-    };
+    state.user = data.user;
+    state.profile = getProfile();
+    updateProfileUI();
+    toast("Language updated");
+  });
 
-    const pageMap = {
-      libraryPage: "study_library",
-      practicePage: "practice_zone",
-      formulaPage: "formula_library",
-      calculatorPage: "calculator"
-    };
+  // ==========================================
+  // NAVIGATION
+  // ==========================================
 
-    Object.entries(pageMap).forEach(([pageId, feature]) => {
-      const enabled = features[feature] !== false;
-
-      document.querySelectorAll(`[data-open-page="${pageId}"]`).forEach(button => {
-        button.hidden = !enabled;
-      });
-
-      const page = $(pageId);
-
-      if (page && !enabled && state.currentPage === pageId) {
-        openPage("homePage");
-      }
+  function openPage(pageId) {
+    document.querySelectorAll(".app-page").forEach(page => {
+      page.hidden = page.id !== pageId;
     });
 
-    const homeCards = {
-      libraryPage: "study_library",
-      practicePage: "practice_zone",
-      formulaPage: "formula_library",
-      calculatorPage: "calculator"
-    };
+    state.currentPage = pageId;
 
-    Object.entries(homeCards).forEach(([pageId, feature]) => {
-      document.querySelectorAll(`#homePage [data-open-page="${pageId}"]`).forEach(button => {
-        button.hidden = features[feature] === false;
-      });
+    document.querySelectorAll("[data-page]").forEach(button => {
+      button.classList.toggle("active", button.dataset.page === pageId);
     });
+
+    if (pageId === "studyPage") loadStudyContent();
+    if (pageId === "formulaPage") loadFormulas();
+    if (pageId === "homePage") loadRecentActivity();
   }
+
+  document.querySelectorAll("[data-page]").forEach(button => {
+    button.addEventListener("click", () => openPage(button.dataset.page));
+  });
+
+  // ==========================================
+  // STUDY MATERIAL
+  // ==========================================
 
   async function loadStudyContent() {
     const results = $("studyResults");
-    if (!results) return;
-
-    const classNumber = Number($("classSelect")?.value || 0);
-    const subject = $("subjectSelect")?.value || "";
-
-    if (!classNumber) {
-      toast("पहले अपनी Class चुनें।");
-      return;
-    }
+    if (!results || !state.user) return;
 
     results.innerHTML = "<p>Study Material लोड हो रहा है...</p>";
 
     try {
-      let query = db
-        .from("study_content")
-        .select(`id,board,class_number,subject,chapter,language,content,updated_at`)
+      const classNumber = Number($("studyClass")?.value || 12);
+      const subject = $("studySubject")?.value || "";
+
+      let query = db.from("study_content")
+        .select("id,board,class_number,subject,chapter,language,content,is_premium")
         .eq("is_published", true)
         .eq("class_number", classNumber)
+        .eq("board", state.profile.board)
+        .eq("language", state.profile.language)
         .order("chapter", { ascending: true });
 
       if (subject) query = query.eq("subject", subject);
@@ -373,647 +338,67 @@
       const { data, error } = await query;
       if (error) throw error;
 
-      state.studyRows = Array.isArray(data)
-        ? data.filter(item => item && typeof item === "object" && !Array.isArray(item))
-        : [];
-
-      if (!state.studyRows.length) {
-        results.innerHTML = Array.isArray(data) || !data
-          ? "<p>इस Class और Subject के लिए सामग्री उपलब्ध नहीं है।</p>"
-          : "<p>Study Material का data सही format में नहीं है।</p>";
+      if (!data?.length) {
+        results.innerHTML = "<p>इस Class के लिए Content उपलब्ध नहीं है।</p>";
         return;
       }
 
-      results.innerHTML = state.studyRows.map((item, index) => `
+      results.innerHTML = data.map(item => `
         <article class="content-card">
           <h3>${esc(item.chapter)}</h3>
-          <p>${esc(item.subject)} · Class ${esc(item.class_number)}</p>
-          <button type="button" data-study-index="${index}">पढ़ें</button>
+          <p>${esc(item.subject)}</p>
+          ${item.is_premium ? "<span>Premium</span>" : ""}
+          <button type="button" data-study-id="${esc(item.id)}">
+            Open Chapter
+          </button>
         </article>
       `).join("");
 
-    } catch (error) {
-      console.error("Study content:", error);
-      showLoadError(results, "Study Material लोड नहीं हो पाया।", error);
-    }
-  }
+      results.querySelectorAll("[data-study-id]").forEach(button => {
+        button.addEventListener("click", () => {
+          const item = data.find(row =>
+            String(row.id) === button.dataset.studyId
+          );
 
-  function renderStudyViewer(item) {
-    const viewer = $("studyViewer");
-    const title = $("studyViewerTitle");
-    const content = $("studyViewerContent");
+          if (!item) return;
 
-    if (!viewer || !title || !content) {
-      toast("Study Viewer नहीं मिला।");
-      return;
-    }
+          const viewer = $("studyViewer");
+          const content = $("studyViewerContent");
 
-    let value = item.content;
-    if (typeof value === "string") {
-      try {
-        value = JSON.parse(value);
-      } catch {
-        // Plain-text content is valid and displayed as text below.
-      }
-    }
-
-    title.textContent = item.chapter || value?.title || "Study Material";
-
-    function renderStudyValue(entry) {
-      if (typeof entry === "string" || typeof entry === "number") {
-        return `<p>${esc(entry)}</p>`;
-      }
-
-      if (Array.isArray(entry)) {
-        return entry.map(section => {
-          if (typeof section === "string" || typeof section === "number") {
-            return `<p>${esc(section)}</p>`;
+          if (content) {
+            content.textContent = typeof item.content === "string"
+              ? item.content
+              : JSON.stringify(item.content, null, 2);
           }
-          if (!section || typeof section !== "object") return "";
 
-          const heading = section.heading || section.title;
-          const body = section.text ?? section.body ?? section.content;
-          return `
-            <section class="study-section">
-              ${heading ? `<h3>${esc(heading)}</h3>` : ""}
-              ${body !== undefined && body !== null ? renderStudyValue(body) : ""}
-            </section>
-          `;
-        }).join("");
-      }
+          if (viewer) viewer.hidden = false;
+          saveRecentActivity(item.chapter);
+        });
+      });
 
-      if (entry && typeof entry === "object") {
-        if (Object.prototype.hasOwnProperty.call(entry, "body")) {
-          return renderStudyValue(entry.body);
-        }
-        if (Array.isArray(entry.sections)) {
-          return renderStudyValue(entry.sections);
-        }
-
-        return Object.entries(entry)
-          .filter(([heading]) => !["title", "type"].includes(heading))
-          .map(([heading, body]) => `
-            <section class="study-section">
-              <h3>${esc(heading)}</h3>
-              ${renderStudyValue(body)}
-            </section>
-          `).join("");
-      }
-
-      return "";
+    } catch (error) {
+      console.error("Study:", error);
+      results.innerHTML =
+        `<p>Study Material लोड नहीं हुआ: ${esc(error.message)}</p>`;
     }
-
-    const rendered = renderStudyValue(value);
-    content.innerHTML = rendered || "<p>इस अध्याय की सामग्री उपलब्ध नहीं है।</p>";
-
-    viewer.hidden = false;
-    saveRecentActivity(item);
-
-    viewer.scrollIntoView({
-      behavior: "smooth",
-      block: "start"
-    });
   }
 
-  $("loadStudyButton")?.addEventListener("click", () => loadStudyContent());
-
-  $("studyResults")?.addEventListener("click", event => {
-    const button = event.target.closest("[data-study-index]");
-    if (!button) return;
-
-    const index = Number(button.dataset.studyIndex);
-    const item = state.studyRows[index];
-
-    if (item) renderStudyViewer(item);
-  });
+  $("studyClass")?.addEventListener("change", loadStudyContent);
+  $("studySubject")?.addEventListener("change", loadStudyContent);
 
   $("closeStudyViewer")?.addEventListener("click", () => {
     if ($("studyViewer")) $("studyViewer").hidden = true;
   });
 
-  function getSavedRecent() {
-    const recent = safeStorageRead("nebula_recent_activity", []);
-    return Array.isArray(recent) ? recent : [];
-  }
-
-  function saveRecentActivity(item) {
-    const recent = getSavedRecent();
-
-    recent.unshift({
-      id: item.id,
-      title: item.chapter || "Study Material",
-      subject: item.subject || "",
-      class_number: item.class_number || "",
-      opened_at: new Date().toISOString()
-    });
-
-    state.recent = recent.slice(0, 10);
-    safeStorageWrite("nebula_recent_activity", state.recent);
-    renderRecentActivity();
-  }
-
-  function renderRecentActivity() {
-    const container = $("recentContent");
-    if (!container) return;
-
-    const recent = getSavedRecent();
-    state.recent = recent;
-
-    if (!recent.length) {
-      container.innerHTML = '<p class="empty-message">अभी कोई हाल की सामग्री उपलब्ध नहीं है।</p>';
-      return;
-    }
-
-    container.innerHTML = recent.map(item => `
-      <article class="content-card">
-        <h3>${esc(item.title)}</h3>
-        <p>${esc(item.subject)}${item.class_number ? ` · Class ${esc(item.class_number)}` : ""}</p>
-      </article>
-    `).join("");
-  }
-
-  $("subjectSelect")?.addEventListener("change", () => {
-    if (Number($("classSelect")?.value)) loadStudyContent();
-  });
-
-  function normalizeOptions(options) {
-    if (!options) return [];
-
-    if (typeof options === "string") {
-      try {
-        options = JSON.parse(options);
-      } catch {
-        return [];
-      }
-    }
-
-    if (options && typeof options === "object" && !Array.isArray(options)) {
-      options = Object.entries(options).map(([label, option]) => (
-        option && typeof option === "object"
-          ? { label, ...option }
-          : { label, text: option }
-      ));
-    }
-
-    if (!Array.isArray(options)) return [];
-
-    return options.map((option, index) => {
-      if (typeof option === "string") {
-        return {
-          label: String.fromCharCode(65 + index),
-          text: option
-        };
-      }
-
-      if (!option || typeof option !== "object" || Array.isArray(option)) return null;
-
-      const optionLabel = option.label ?? option.key ?? option.letter;
-      const optionText = option.text ?? option.value ?? option.option ?? option.answer ?? "";
-      return {
-        label: typeof optionLabel === "string" || typeof optionLabel === "number"
-          ? String(optionLabel)
-          : String.fromCharCode(65 + index),
-        text: optionText
-      };
-    }).filter(option => option && (typeof option.text === "string" || typeof option.text === "number")
-      && String(option.text).trim());
-  }
-
-  function normalizeQuestion(question) {
-    if (!question || typeof question !== "object" || Array.isArray(question)) return null;
-
-    const questionText = question.question ?? question.title;
-    return {
-      ...question,
-      question: typeof questionText === "string" || typeof questionText === "number"
-        ? String(questionText).trim()
-        : "",
-      options: normalizeOptions(question.options),
-      correct_answer: question.correct_answer ?? question.correctAnswer ?? question.answer ?? "",
-      explanation: typeof question.explanation === "string" || typeof question.explanation === "number"
-        ? String(question.explanation)
-        : ""
-    };
-  }
-
-  async function loadPracticeQuestions() {
-    const results = $("practiceResults");
-    if (!results) return;
-
-    results.innerHTML = "<p>Practice Questions लोड हो रहे हैं...</p>";
-
-    try {
-      const classNumber = Number($("classSelect")?.value || 12);
-
-      const { data, error } = await db
-        .from("practice_questions")
-        .select(`id,class_level,subject,title,question,options,correct_answer,explanation`)
-        .eq("class_level", classNumber)
-        .order("id", { ascending: true });
-
-      if (error) throw error;
-
-      state.activeQuestions = (Array.isArray(data) ? data : [])
-        .map(normalizeQuestion)
-        .filter(item => item?.question);
-      state.questionIndex = 0;
-      state.score = 0;
-      state.answered = false;
-      state.practiceMode = "questions";
-
-      if (!state.activeQuestions.length) {
-        results.innerHTML = `
-          <div class="content-card">
-            <h3>अभी Questions उपलब्ध नहीं हैं।</h3>
-            <p>इस Class के लिए Owner द्वारा Questions जोड़े जाने बाकी हैं।</p>
-          </div>
-        `;
-        return;
-      }
-
-      renderQuestion();
-
-    } catch (error) {
-      console.error("Practice questions:", error);
-      showLoadError(results, "Questions लोड नहीं हो पाए।", error);
-    }
-  }
-
-  function renderQuestion() {
-    const results = $("practiceResults");
-    if (!results) return;
-
-    const questions = state.activeQuestions;
-    const question = questions[state.questionIndex];
-
-    if (!question) {
-      renderPracticeResult();
-      return;
-    }
-
-    state.answered = question.options.length === 0;
-
-    const optionsHTML = question.options.length
-      ? question.options.map((option, index) => `
-          <button type="button" class="practice-option" data-answer-index="${index}">
-            <strong>${esc(option.label)}</strong>
-            <span>${esc(option.text)}</span>
-          </button>
-        `).join("")
-      : `
-          <p>इस Question के Options उपलब्ध नहीं हैं, इसलिए इसे Score में सही उत्तर नहीं गिना जाएगा।</p>
-          <p>${esc(question.explanation || "अगले Question पर जाने के लिए नीचे का बटन दबाएँ।")}</p>
-        `;
-
-    results.innerHTML = `
-      <div class="content-card practice-question-card">
-        <p>Question ${state.questionIndex + 1} / ${questions.length}</p>
-        <h3>${esc(question.question)}</h3>
-        <div class="practice-options">${optionsHTML}</div>
-        <div id="answerFeedback" aria-live="polite"></div>
-        <button type="button" id="nextPracticeQuestion" ${question.options.length ? "hidden" : ""}>
-          ${state.questionIndex === questions.length - 1 ? "Result देखें" : "अगला Question"}
-        </button>
-      </div>
-    `;
-  }
-
-  function answerCandidates(answer) {
-    if (Array.isArray(answer)) return answer.flatMap(answerCandidates);
-    if (answer && typeof answer === "object") {
-      return ["answer", "correct_answer", "label", "key", "text", "value", "option", "index"]
-        .filter(key => answer[key] !== undefined && answer[key] !== null)
-        .flatMap(key => answerCandidates(answer[key]));
-    }
-    return answer === undefined || answer === null ? [] : [answer];
-  }
-
-  function answerMatchesOption(question, selectedIndex, answer) {
-    const selected = question.options[selectedIndex];
-    if (!selected) return false;
-
-    if (typeof answer === "number") {
-      return Number.isInteger(answer) && answer === selectedIndex;
-    }
-
-    if (typeof answer !== "string") return false;
-
-    const normalized = answer.trim().toLowerCase();
-    if (!normalized) return false;
-
-    const letterAnswer = normalized.replace(/^(?:option|answer)\s*[:.-]?\s*/, "");
-    const selectedLabel = String(selected.label).trim().toLowerCase();
-    const selectedLetter = String.fromCharCode(97 + selectedIndex);
-
-    if (letterAnswer === selectedLabel || letterAnswer === selectedLetter) return true;
-
-    if (normalized === String(selected.text).trim().toLowerCase()) return true;
-
-    if (/^\d+$/.test(letterAnswer)) {
-      const numericAnswer = Number(letterAnswer);
-      if (numericAnswer === 0) return selectedIndex === 0;
-      if (numericAnswer >= 1 && numericAnswer <= question.options.length) {
-        return selectedIndex === numericAnswer - 1;
-      }
-      return selectedIndex === numericAnswer;
-    }
-
-    return false;
-  }
-
-  function isCorrectAnswer(question, selectedIndex) {
-    return answerCandidates(question.correct_answer)
-      .some(answer => answerMatchesOption(question, selectedIndex, answer));
-  }
-
-  function correctAnswerDescription(question) {
-    const correctOptions = question.options
-      .filter((option, index) => isCorrectAnswer(question, index))
-      .map(option => `${option.label}: ${option.text}`);
-
-    if (correctOptions.length) return correctOptions.join(", ");
-
-    return answerCandidates(question.correct_answer)
-      .map(answer => String(answer))
-      .join(", ") || "सही उत्तर उपलब्ध नहीं है।";
-  }
-
-  function submitPracticeAnswer(selectedIndex) {
-    if (state.answered) return;
-
-    const question = state.activeQuestions[state.questionIndex];
-    if (!question) return;
-
-    const selected = question.options[selectedIndex];
-    if (!selected) return;
-
-    state.answered = true;
-
-    const correct = isCorrectAnswer(question, selectedIndex);
-    if (correct) state.score++;
-
-    document.querySelectorAll("[data-answer-index]").forEach(button => {
-      button.disabled = true;
-
-      const index = Number(button.dataset.answerIndex);
-
-      if (isCorrectAnswer(question, index)) {
-        button.classList.add("correct");
-      } else if (index === selectedIndex && !correct) {
-        button.classList.add("incorrect");
-      }
-    });
-
-    const feedback = $("answerFeedback");
-
-    if (feedback) {
-      feedback.innerHTML = `
-        <p><strong>${correct ? "सही जवाब!" : "जवाब सही नहीं है।"}</strong></p>
-        ${!correct ? `<p>सही उत्तर: ${esc(correctAnswerDescription(question))}</p>` : ""}
-        ${question.explanation ? `<p>${esc(question.explanation)}</p>` : ""}
-      `;
-    }
-
-    const nextButton = $("nextPracticeQuestion");
-
-    if (nextButton) {
-      nextButton.hidden = false;
-      nextButton.textContent = state.questionIndex === state.activeQuestions.length - 1
-        ? "Result देखें"
-        : "अगला Question";
-    }
-  }
-
-  function nextPracticeQuestion() {
-    if (!state.answered) return;
-
-    state.questionIndex++;
-
-    if (state.questionIndex >= state.activeQuestions.length) {
-      renderPracticeResult();
-      return;
-    }
-
-    renderQuestion();
-  }
-
-  function renderPracticeResult() {
-    const results = $("practiceResults");
-    if (!results) return;
-
-    const total = state.activeQuestions.length;
-    const percentage = total ? Math.round((state.score / total) * 100) : 0;
-
-    results.innerHTML = `
-      <div class="content-card practice-result">
-        <h2>Practice Complete!</h2>
-        <h3>${state.score} / ${total}</h3>
-        <p>आपका Score: ${percentage}%</p>
-        <button type="button" id="restartPractice">दोबारा Practice करें</button>
-      </div>
-    `;
-  }
-
-  async function loadPracticeTests() {
-    const results = $("practiceResults");
-    if (!results) return;
-
-    results.innerHTML = "<p>Practice Tests लोड हो रहे हैं...</p>";
-
-    try {
-      const classNumber = Number($("classSelect")?.value || 12);
-
-      const { data, error } = await db
-        .from("practice_tests")
-        .select(`id,class_level,subject,title,description,questions`)
-        .eq("class_level", classNumber)
-        .order("id", { ascending: true });
-
-      if (error) throw error;
-
-      if (!Array.isArray(data)) {
-        state.availableTests = [];
-        results.innerHTML = data == null
-          ? "<p>अभी कोई Test उपलब्ध नहीं है।</p>"
-          : "<p>Practice Test का data सही format में नहीं है।</p>";
-        return;
-      }
-
-      state.availableTests = data.filter(test => test && typeof test === "object" && !Array.isArray(test));
-      state.practiceMode = "tests";
-
-      if (!state.availableTests.length) {
-        results.innerHTML = `
-          <div class="content-card">
-            <h3>अभी कोई Test उपलब्ध नहीं है।</h3>
-            <p>Owner द्वारा Test प्रकाशित होने के बाद यहाँ दिखाई देंगे।</p>
-          </div>
-        `;
-        return;
-      }
-
-      results.innerHTML = state.availableTests.map((test, index) => `
-        <article class="content-card">
-          <h3>${esc(test.title)}</h3>
-          <p>${esc(test.description || "Practice Test")}</p>
-          <p>${esc(test.subject || "All Subjects")}</p>
-          <button type="button" data-start-test="${index}">Test शुरू करें</button>
-        </article>
-      `).join("");
-
-    } catch (error) {
-      console.error("Practice tests:", error);
-      showLoadError(results, "Practice Tests लोड नहीं हो पाए।", error);
-    }
-  }
-
-  function startPracticeTest(index) {
-    const test = state.availableTests[index];
-    if (!test) return;
-
-    let questions = test.questions;
-
-    if (typeof questions === "string") {
-      try {
-        questions = JSON.parse(questions);
-      } catch {
-        const results = $("practiceResults");
-        if (results) {
-          results.innerHTML = "<p>इस Test का Questions JSON पढ़ा नहीं जा सका। Owner से Test data ठीक करने को कहें।</p>";
-        }
-        return;
-      }
-    }
-
-    if (questions && typeof questions === "object" && !Array.isArray(questions)) {
-      questions = questions.questions ?? questions.items;
-    }
-
-    if (!Array.isArray(questions)) {
-      const results = $("practiceResults");
-      if (results) {
-        results.innerHTML = "<p>इस Test का Question Data सही Format में नहीं है। Owner से Test data ठीक करने को कहें।</p>";
-      }
-      return;
-    }
-
-    state.activeQuestions = questions
-      .map(normalizeQuestion)
-      .filter(item => item?.question);
-
-    if (!state.activeQuestions.length) {
-      const results = $("practiceResults");
-      if (results) {
-        results.innerHTML = "<p>इस Test में कोई पढ़ने योग्य Question नहीं है।</p>";
-      }
-      return;
-    }
-
-    state.questionIndex = 0;
-    state.score = 0;
-    state.answered = false;
-    state.practiceMode = "test";
-
-    renderQuestion();
-  }
-
-  $("practicePage")?.addEventListener("click", event => {
-    const typeButton = event.target.closest("[data-practice-type]");
-
-    if (typeButton) {
-      const type = typeButton.dataset.practiceType;
-      if (type === "questions") loadPracticeQuestions();
-      if (type === "tests") loadPracticeTests();
-      return;
-    }
-
-    const answerButton = event.target.closest("[data-answer-index]");
-
-    if (answerButton) {
-      submitPracticeAnswer(Number(answerButton.dataset.answerIndex));
-      return;
-    }
-
-    if (event.target.closest("#nextPracticeQuestion")) {
-      nextPracticeQuestion();
-      return;
-    }
-
-    const testButton = event.target.closest("[data-start-test]");
-
-    if (testButton) {
-      startPracticeTest(Number(testButton.dataset.startTest));
-      return;
-    }
-
-    if (event.target.closest("#restartPractice")) {
-      if (state.practiceMode === "test") {
-        state.questionIndex = 0;
-        state.score = 0;
-        state.answered = false;
-        renderQuestion();
-      } else {
-        loadPracticeQuestions();
-      }
-    }
-  });
-
-  async function loadFormulas() {
-    const results = $("formulaResults");
-    if (!results) return;
-
-    results.innerHTML = "<p>Formula Library लोड हो रही है...</p>";
-
-    try {
-      const subject = $("formulaSubject")?.value || "";
-
-      let query = db
-        .from("formula_library")
-        .select(`id,class_level,subject,name,title,description,formula,content`)
-        .order("id", { ascending: true });
-
-      if (subject) query = query.eq("subject", subject);
-
-      const { data, error } = await query;
-      if (error) throw error;
-
-      if (!Array.isArray(data)) {
-        results.innerHTML = "<p>Formula Library का data सही format में नहीं है।</p>";
-        return;
-      }
-
-      const formulas = data.filter(item => item && typeof item === "object" && !Array.isArray(item)
-        && ["formula", "content", "description", "title", "name"].some(key => {
-          const value = item[key];
-          return (typeof value === "string" && value.trim()) ||
-            (typeof value === "number" && Number.isFinite(value)) ||
-            (value && typeof value === "object" && Object.keys(value).length > 0);
-        }));
-      if (!formulas.length) {
-        results.innerHTML = data.length
-          ? "<p>Formula data खाली या सही format में नहीं है।</p>"
-          : "<p>इस Subject के लिए Formula उपलब्ध नहीं हैं।</p>";
-        return;
-      }
-
-      results.innerHTML = formulas.map(item => `
-        <article class="content-card">
-          <h3>${esc(item.title || item.name || "Formula")}</h3>
-          ${item.class_level ? `<p>Class ${esc(item.class_level)}</p>` : ""}
-          <p>${esc(displayLibraryValue(item.description))}</p>
-          ${item.formula ? `<div class="formula-display">${esc(displayLibraryValue(item.formula))}</div>` : ""}
-          ${item.content ? `<p>${esc(displayLibraryValue(item.content))}</p>` : ""}
-        </article>
-      `).join("");
-
-    } catch (error) {
-      console.error("Formula library:", error);
-      showLoadError(results, "Formula Library लोड नहीं हो पाई।", error);
-    }
-  }
+  // ==========================================
+  // FORMULA LIBRARY
+  // ==========================================
 
   function displayLibraryValue(value) {
-    if (typeof value === "string" || typeof value === "number") return String(value);
+    if (typeof value === "string" || typeof value === "number") {
+      return String(value);
+    }
+
     if (value === null || value === undefined) return "";
 
     try {
@@ -1023,12 +408,111 @@
     }
   }
 
-  $("formulaSubject")?.addEventListener("change", () => loadFormulas());
+  async function loadFormulas() {
+    const results = $("formulaResults");
+    if (!results || !state.user) return;
+
+    results.innerHTML = "<p>Formulas लोड हो रहे हैं...</p>";
+
+    try {
+      const subject = $("formulaSubject")?.value || "";
+
+      let query = db.from("formula_library")
+        .select("id,class_level,subject,name,title,description,formula,content,is_premium")
+        .order("id", { ascending: true });
+
+      if (subject) query = query.eq("subject", subject);
+
+      const { data, error } = await query;
+      if (error) throw error;
+
+      if (!data?.length) {
+        results.innerHTML = "<p>Formula उपलब्ध नहीं हैं।</p>";
+        return;
+      }
+
+      results.innerHTML = data.map(item => `
+        <article class="content-card">
+          <h3>${esc(item.title || item.name || "Formula")}</h3>
+          <p>${esc(item.subject || "")}</p>
+          <p>${esc(displayLibraryValue(item.description))}</p>
+
+          ${item.formula
+            ? `<div class="formula-display">${esc(displayLibraryValue(item.formula))}</div>`
+            : ""}
+
+          ${item.content
+            ? `<p>${esc(displayLibraryValue(item.content))}</p>`
+            : ""}
+
+          ${item.is_premium ? "<span>Premium</span>" : ""}
+        </article>
+      `).join("");
+
+    } catch (error) {
+      console.error("Formula:", error);
+      results.innerHTML =
+        `<p>Formula लोड नहीं हुए: ${esc(error.message)}</p>`;
+    }
+  }
+
+  $("formulaSubject")?.addEventListener("change", loadFormulas);
+
+  // ==========================================
+  // RECENT ACTIVITY
+  // ==========================================
+
+  function saveRecentActivity(name) {
+    try {
+      const recent = JSON.parse(
+        localStorage.getItem("nebula_recent") || "[]"
+      );
+
+      recent.unshift({
+        name,
+        date: new Date().toLocaleDateString()
+      });
+
+      localStorage.setItem(
+        "nebula_recent",
+        JSON.stringify(recent.slice(0, 8))
+      );
+
+      loadRecentActivity();
+    } catch (error) {
+      console.warn("Recent activity:", error);
+    }
+  }
+
+  function loadRecentActivity() {
+    const container = $("recentActivity");
+    if (!container) return;
+
+    try {
+      const recent = JSON.parse(
+        localStorage.getItem("nebula_recent") || "[]"
+      );
+
+      container.innerHTML = recent.length
+        ? recent.map(item => `
+            <p>${esc(item.name)} — ${esc(item.date)}</p>
+          `).join("")
+        : "<p>No recent activity</p>";
+
+    } catch {
+      container.textContent = "No recent activity";
+    }
+  }
+
+  // ==========================================
+  // CALCULATOR
+  // ==========================================
 
   function updateCalculatorDisplay() {
     const display = $("calculatorDisplay");
-    if (!display) return;
-    display.value = state.calcExpression || "0";
+    if (display) {
+      display.value = state.calcExpression || "0";
+    }
   }
 
   function appendCalculatorValue(value) {
@@ -1057,39 +541,56 @@
     updateCalculatorDisplay();
   }
 
-  function tokenizeExpression(expression) {
-    expression = String(expression).replace(/π/g, "pi").replace(/×/g, "*").replace(/÷/g, "/");
+  function tokenize(expression) {
+    expression = String(expression)
+      .replace(/π/g, "pi")
+      .replace(/×/g, "*")
+      .replace(/÷/g, "/");
+
     const tokens = [];
-    let index = 0;
+    let i = 0;
 
-    while (index < expression.length) {
-      const remaining = expression.slice(index);
+    while (i < expression.length) {
+      const rest = expression.slice(i);
 
-      if (/^\s+/.test(remaining)) {
-        index++;
+      if (/^\s+/.test(rest)) {
+        i++;
         continue;
       }
 
-      const numberMatch = remaining.match(/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/i);
-      if (numberMatch) {
-        tokens.push({ type: "number", value: Number(numberMatch[0]) });
-        index += numberMatch[0].length;
+      const number = rest.match(/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/i);
+
+      if (number) {
+        tokens.push({
+          type: "number",
+          value: Number(number[0])
+        });
+
+        i += number[0].length;
         continue;
       }
 
-      const nameMatch = remaining.match(/^[a-zA-Z]+/);
+      const name = rest.match(/^[a-zA-Z]+/);
 
-      if (nameMatch) {
-        tokens.push({ type: "name", value: nameMatch[0].toLowerCase() });
-        index += nameMatch[0].length;
+      if (name) {
+        tokens.push({
+          type: "name",
+          value: name[0].toLowerCase()
+        });
+
+        i += name[0].length;
         continue;
       }
 
-      const char = expression[index];
+      const char = expression[i];
 
       if ("+-*/%^()".includes(char)) {
-        tokens.push({ type: "operator", value: char });
-        index++;
+        tokens.push({
+          type: "operator",
+          value: char
+        });
+
+        i++;
         continue;
       }
 
@@ -1099,10 +600,8 @@
     return tokens;
   }
 
-  function evaluateCalculatorExpression(expression) {
-    const tokens = tokenizeExpression(expression);
-    if (!tokens.length) throw new Error("Empty expression");
-
+  function evaluate(expression) {
+    const tokens = tokenize(expression);
     let position = 0;
 
     function peek() {
@@ -1110,19 +609,26 @@
     }
 
     function consume(value) {
-      const token = peek();
-      if (!token || token.value !== value) throw new Error("Unexpected expression");
+      if (peek()?.value !== value) {
+        throw new Error("Invalid expression");
+      }
+
       position++;
     }
 
     function parseExpression() {
-      let value = parseTerm().value;
+      let value = parseTerm();
 
-      while (peek()?.value === "+" || peek()?.value === "-") {
+      while (
+        peek()?.value === "+" ||
+        peek()?.value === "-"
+      ) {
         const operator = tokens[position++].value;
         const right = parseTerm();
-        const amount = right.isPercent ? value * right.value : right.value;
-        value = operator === "+" ? value + amount : value - amount;
+
+        value = operator === "+"
+          ? value + right
+          : value - right;
       }
 
       return value;
@@ -1131,16 +637,20 @@
     function parseTerm() {
       let value = parseUnary();
 
-      while (peek()?.value === "*" || peek()?.value === "/") {
+      while (
+        peek()?.value === "*" ||
+        peek()?.value === "/"
+      ) {
         const operator = tokens[position++].value;
         const right = parseUnary();
 
-        if (operator === "/" && right.value === 0) {
+        if (operator === "/" && right === 0) {
           throw new Error("Division by zero");
         }
 
-        if (operator === "*") value = { value: value.value * right.value, isPercent: false };
-        if (operator === "/") value = { value: value.value / right.value, isPercent: false };
+        value = operator === "*"
+          ? value * right
+          : value / right;
       }
 
       return value;
@@ -1154,17 +664,10 @@
 
       if (peek()?.value === "-") {
         position++;
-        const operand = parseUnary();
-        return { value: -operand.value, isPercent: operand.isPercent };
+        return -parseUnary();
       }
 
-      const value = parsePower();
-      if (peek()?.value === "%") {
-        position++;
-        return { value: value / 100, isPercent: true };
-      }
-
-      return { value, isPercent: false };
+      return parsePower();
     }
 
     function parsePower() {
@@ -1172,8 +675,12 @@
 
       if (peek()?.value === "^") {
         position++;
-        const exponent = parseUnary().value;
-        return Math.pow(base, exponent);
+        return Math.pow(base, parseUnary());
+      }
+
+      if (peek()?.value === "%") {
+        position++;
+        return base / 100;
       }
 
       return base;
@@ -1181,7 +688,10 @@
 
     function parsePrimary() {
       const token = peek();
-      if (!token) throw new Error("Incomplete expression");
+
+      if (!token) {
+        throw new Error("Incomplete expression");
+      }
 
       if (token.value === "(") {
         position++;
@@ -1202,35 +712,59 @@
         if (token.value === "e") return Math.E;
 
         const functionName = token.value;
-        const allowedFunctions = ["sin", "cos", "tan", "sqrt", "log", "ln"];
 
-        if (!allowedFunctions.includes(functionName)) throw new Error("Unknown function");
+        if (![
+          "sin", "cos", "tan",
+          "sqrt", "log", "ln"
+        ].includes(functionName)) {
+          throw new Error("Unknown function");
+        }
 
         consume("(");
+
         const input = parseExpression();
+
         consume(")");
 
-        if (functionName === "sin") return Math.sin(input * Math.PI / 180);
-        if (functionName === "cos") return Math.cos(input * Math.PI / 180);
+        if (functionName === "sin") {
+          return Math.sin(input * Math.PI / 180);
+        }
+
+        if (functionName === "cos") {
+          return Math.cos(input * Math.PI / 180);
+        }
 
         if (functionName === "tan") {
           const radians = input * Math.PI / 180;
-          if (Math.abs(Math.cos(radians)) < 1e-12) throw new Error("Undefined tangent");
+
+          if (Math.abs(Math.cos(radians)) < 1e-12) {
+            throw new Error("Undefined tangent");
+          }
+
           return Math.tan(radians);
         }
 
         if (functionName === "sqrt") {
-          if (input < 0) throw new Error("Invalid square root");
+          if (input < 0) {
+            throw new Error("Invalid square root");
+          }
+
           return Math.sqrt(input);
         }
 
         if (functionName === "log") {
-          if (input <= 0) throw new Error("Invalid logarithm");
+          if (input <= 0) {
+            throw new Error("Invalid logarithm");
+          }
+
           return Math.log10(input);
         }
 
         if (functionName === "ln") {
-          if (input <= 0) throw new Error("Invalid logarithm");
+          if (input <= 0) {
+            throw new Error("Invalid logarithm");
+          }
+
           return Math.log(input);
         }
       }
@@ -1238,243 +772,152 @@
       throw new Error("Invalid expression");
     }
 
+    if (!tokens.length) {
+      throw new Error("Empty expression");
+    }
+
     const result = parseExpression();
 
-    if (position !== tokens.length) throw new Error("Extra expression");
-    if (!Number.isFinite(result)) throw new Error("Result is not finite");
+    if (
+      position !== tokens.length ||
+      !Number.isFinite(result)
+    ) {
+      throw new Error("Invalid expression");
+    }
 
     return result;
   }
 
   function calculateExpression() {
-    const expression = state.calcExpression;
-
     try {
-      const result = evaluateCalculatorExpression(expression);
-      state.calcExpression = String(Number(result.toPrecision(12)));
+      const result = evaluate(state.calcExpression);
+
+      state.calcExpression = String(
+        Number(result.toPrecision(12))
+      );
+
       state.calculatorError = false;
-      updateCalculatorDisplay();
 
     } catch (error) {
-      console.warn("Calculator:", error.message);
-      const message = String(error?.message || "");
-      if (/division by zero/i.test(message)) {
-        state.calcExpression = "Error: Division by zero";
-      } else if (/square root|logarithm|tangent/i.test(message)) {
-        state.calcExpression = `Error: ${message}`;
-      } else {
-        state.calcExpression = "Error: Invalid expression";
-      }
+      state.calcExpression = "Error: " + error.message;
       state.calculatorError = true;
-      updateCalculatorDisplay();
     }
+
+    updateCalculatorDisplay();
   }
 
   function switchCalculatorMode(mode) {
     state.calcMode = mode;
 
-    const scientific = $("scientificKeys");
-    if (scientific) scientific.hidden = mode !== "scientific";
+    if ($("scientificKeys")) {
+      $("scientificKeys").hidden = mode !== "scientific";
+    }
 
-    $("normalCalcTab")?.classList.toggle("active", mode === "normal");
-    $("scientificCalcTab")?.classList.toggle("active", mode === "scientific");
+    $("normalCalcTab")?.classList.toggle(
+      "active",
+      mode === "normal"
+    );
+
+    $("scientificCalcTab")?.classList.toggle(
+      "active",
+      mode === "scientific"
+    );
   }
 
-  $("normalCalcTab")?.addEventListener("click", () => switchCalculatorMode("normal"));
-  $("scientificCalcTab")?.addEventListener("click", () => switchCalculatorMode("scientific"));
+  $("normalCalcTab")?.addEventListener(
+    "click",
+    () => switchCalculatorMode("normal")
+  );
+
+  $("scientificCalcTab")?.addEventListener(
+    "click",
+    () => switchCalculatorMode("scientific")
+  );
 
   document.querySelectorAll("[data-calc]").forEach(button => {
     button.addEventListener("click", () => {
       const value = button.dataset.calc;
 
-      if (value === "clear") {
-        clearCalculator();
-        return;
-      }
-
-      if (value === "backspace") {
-        backspaceCalculator();
-        return;
-      }
-
-      if (value === "equals") {
-        calculateExpression();
-        return;
-      }
+      if (value === "clear") return clearCalculator();
+      if (value === "backspace") return backspaceCalculator();
+      if (value === "equals") return calculateExpression();
 
       appendCalculatorValue(value);
     });
   });
 
+  document.addEventListener("keydown", event => {
+    if (state.currentPage !== "calculatorPage") return;
+
+    if (
+      event.target?.matches(
+        "input,textarea,[contenteditable=true]"
+      )
+    ) {
+      return;
+    }
+
+    if (/^[0-9.+\-*/%^()]$/.test(event.key)) {
+      event.preventDefault();
+      appendCalculatorValue(event.key);
+
+    } else if (
+      event.key === "Enter" ||
+      event.key === "="
+    ) {
+      event.preventDefault();
+      calculateExpression();
+
+    } else if (event.key === "Backspace") {
+      event.preventDefault();
+      backspaceCalculator();
+
+    } else if (event.key === "Escape") {
+      clearCalculator();
+    }
+  });
+
   switchCalculatorMode("normal");
   updateCalculatorDisplay();
 
-  // This is only a UI gate; Supabase RLS must enforce access to protected rows.
-  async function checkStudentAccess() {
+  // ==========================================
+  // APPLICATION INITIALIZATION
+  // ==========================================
+
+  async function initializeApp() {
     try {
-      const { data: authData, error: authError } = await db.auth.getUser();
-      if (authError) throw authError;
-
-      if (!authData?.user) {
-        state.access = { allowed: false, mode: "unauthenticated" };
-        toast("Study Access जाँचने के लिए authenticated login जरूरी है।");
-        return false;
-      }
-
-      const { data, error } = await db
-        .from("user_access")
-        .select("plan,status,expires_at,updated_at")
-        .eq("user_id", authData.user.id)
-        .order("updated_at", { ascending: false })
-        .limit(1);
+      const { data, error } = await db.auth.getSession();
 
       if (error) throw error;
 
-      const record = data?.[0] || null;
-
-      if (!record) {
-        state.access = { allowed: false, mode: "no-access-record" };
-        toast("आपके Account के लिए Active Study Access नहीं मिला।");
-        return false;
+      if (data.session?.user) {
+        await initializeStudent(data.session.user);
+      } else {
+        showAuth();
       }
-
-      const expiryTime = record.expires_at === null || record.expires_at === undefined
-        ? null
-        : Date.parse(record.expires_at);
-      const validExpiry = expiryTime === null ||
-        (Number.isFinite(expiryTime) && expiryTime >= Date.now());
-      const active = String(record.status).toLowerCase() === "active";
-
-      state.access = {
-        allowed: active && validExpiry,
-        plan: record.plan,
-        status: record.status,
-        expiresAt: record.expires_at
-      };
-
-      if (!state.access.allowed) {
-        toast("आपका Study Access Active नहीं है या इसकी expiry date अमान्य है।");
-      }
-
-      return state.access.allowed;
 
     } catch (error) {
-      console.error("Access check:", error);
-      state.access = { allowed: false, mode: "check-failed" };
-      toast(`Study Access verify नहीं हो पाया। ${supabaseErrorMessage(error)}`);
-      return false;
+      console.error("Initialization:", error);
+      showAuth();
+      toast("Login session जाँच नहीं हो सकी।");
     }
   }
 
-  async function requireStudentAccess() {
-    const allowed = await checkStudentAccess();
-    return allowed;
-  }
-
-  async function startApp() {
-    await loadSettings();
-    await syncProfileIfAuthenticated();
-    await checkStudentAccess();
-    renderRecentActivity();
-    updateProfileUI();
-    applyLanguage();
-    console.log("NEBULA X Student Portal initialized.");
-  }
-
-  function setupKeyboardSupport() {
-    document.addEventListener("keydown", event => {
-      if (event.key === "Escape") {
-        const viewer = $("studyViewer");
-        if (viewer && !viewer.hidden) viewer.hidden = true;
-      }
-
-      if (
-        state.currentPage !== "calculatorPage" ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey
-      ) {
-        return;
-      }
-
-      const target = event.target;
-
-      if (
-        target &&
-        ((target.tagName === "INPUT" && !target.readOnly) ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-
-      const keyboardValue = ({ "×": "*", "÷": "/", "π": "pi" })[event.key] || event.key;
-      if (/^[0-9a-z.+\-*/%^()]$/i.test(keyboardValue) || keyboardValue === "pi") {
-        event.preventDefault();
-        appendCalculatorValue(keyboardValue);
-      }
-
-      if (event.key === "Enter" || event.key === "=") {
-        event.preventDefault();
-        calculateExpression();
-      }
-
-      if (event.key === "Backspace") {
-        event.preventDefault();
-        backspaceCalculator();
-      }
-
-      if (event.key === "Escape") clearCalculator();
-    });
-  }
-
-  function setupPageVisibility() {
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) renderRecentActivity();
-    });
-  }
-
-  async function initializeApp() {
-    initializeNavigation();
-    setupKeyboardSupport();
-    setupPageVisibility();
-
-    state.profile = readProfile();
-
-    if (state.profile?.name) {
-      showApp();
-      await startApp();
-    } else {
-      showSetup();
+  db.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") {
+      state.user = null;
+      state.profile = null;
+      state.access = null;
+      showAuth();
     }
-  }
-
-  const originalLoadStudyContent = loadStudyContent;
-  loadStudyContent = async function () {
-    if (!(await requireStudentAccess())) return;
-    return originalLoadStudyContent();
-  };
-
-  const originalLoadPracticeQuestions = loadPracticeQuestions;
-  loadPracticeQuestions = async function () {
-    if (!(await requireStudentAccess())) return;
-    return originalLoadPracticeQuestions();
-  };
-
-  const originalLoadPracticeTests = loadPracticeTests;
-  loadPracticeTests = async function () {
-    if (!(await requireStudentAccess())) return;
-    return originalLoadPracticeTests();
-  };
-
-  const originalLoadFormulas = loadFormulas;
-  loadFormulas = async function () {
-    if (!(await requireStudentAccess())) return;
-    return originalLoadFormulas();
-  };
+  });
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initializeApp, { once: true });
+    document.addEventListener(
+      "DOMContentLoaded",
+      initializeApp,
+      { once: true }
+    );
   } else {
     initializeApp();
   }
