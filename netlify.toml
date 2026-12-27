@@ -1,0 +1,18 @@
+
+[build]
+  publish = "."
+
+[[redirects]]
+  from = "/"
+  to = "/customer/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/owner"
+  to = "/owner/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/owner/*"
+  to = "/owner/:splat"
+  status = 200
