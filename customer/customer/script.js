@@ -311,8 +311,16 @@
   // ==========================================
 
   function openPage(pageId) {
+    const targetPage = $(pageId);
+    if (!targetPage?.classList.contains("app-page")) {
+      console.error("Unknown application page:", pageId);
+      return;
+    }
+
     document.querySelectorAll(".app-page").forEach(page => {
-      page.hidden = page.id !== pageId;
+      const isActive = page.id === pageId;
+      page.hidden = !isActive;
+      page.classList.toggle("active", isActive);
     });
 
     state.currentPage = pageId;
