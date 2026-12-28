@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - main
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
@@ -14,7 +11,9 @@ permissions:
 
 jobs:
   build:
-    name: Build debug APK
+    if: github.ref == 'refs/heads/main'
+    name: Build signed release APK
+    environment: android-release
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -43,14 +42,38 @@ jobs:
       - name: Prepare web assets and sync Capacitor
         run: npm run cap:sync
 
-      - name: Build debug APK
+      - name: Decrypt signing key and build release APK
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug
+        env:
+          KEYSTORE_ENCRYPTED_B64: ${{ secrets.KEYSTORE_ENCRYPTED_B64 }}
+          KEYSTORE_ENCRYPTION_PASSWORD: ${{ secrets.KEYSTORE_ENCRYPTION_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          if [ -z "$KEYSTORE_ENCRYPTED_B64" ] || [ -z "$KEYSTORE_ENCRYPTION_PASSWORD" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "One or more Android signing secrets are missing."
+            exit 1
+          fi
+
+          signing_dir="$(mktemp -d "$RUNNER_TEMP/nebula-signing.XXXXXX")"
+          trap 'rm -f "$signing_dir/nebula-release.keystore" "$signing_dir/nebula-release.keystore.enc"; rmdir "$signing_dir"' EXIT
+
+          printf '%s' "$KEYSTORE_ENCRYPTED_B64" | base64 --decode > "$signing_dir/nebula-release.keystore.enc"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -in "$signing_dir/nebula-release.keystore.enc" \
+            -out "$signing_dir/nebula-release.keystore" \
+            -pass env:KEYSTORE_ENCRYPTION_PASSWORD
+          chmod 600 "$signing_dir/nebula-release.keystore"
+
+          KEYSTORE_FILE="$signing_dir/nebula-release.keystore" ./gradlew --no-daemon assembleRelease
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: NEBULA-X-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: NEBULA-X-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
